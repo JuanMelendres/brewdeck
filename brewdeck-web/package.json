@@ -28,7 +28,7 @@
     "@tanstack/react-query": "^5.108.4",
     "jspdf": "^4.2.1",
     "next": "16.5.0",
-    "next-intl": "^4.15.1",
+    "next-intl": "^4.16.3",
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "react-hook-form": "^7.92.0",
