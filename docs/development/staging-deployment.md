@@ -1040,8 +1040,7 @@ Done on 2026-12-08. The service settings (account, size, scaling, public access)
 the workflow only ships new images.
 
 Vercel retired on 2026-12-08: its URL left `CORS_ALLOWED_ORIGINS` and the privacy notice's
-processors. Owner, by hand: Vercel **Settings → Advanced → Delete Project** (`brewdeck-staging`),
-then remove the Vercel GitHub app (GitHub → Settings → Applications).
+processors, and the owner deleted the Vercel project (`brewdeck-staging`) and its GitHub app.
 
 ## Next
 
