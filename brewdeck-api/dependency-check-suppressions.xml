@@ -64,6 +64,74 @@
    </suppress>
 
    <!--
+     2026-12-08 triage (scheduled scan red since the NVD update after 2026-12-01; release PR #402).
+
+     1) DOMPurify 3.4.17 bundled inside org.webjars:swagger-ui 5.36.0 (swagger-ui-bundle.js,
+        swagger-ui-es-bundle.js): CVE-2026-144292 (CVSS 4.0: 7.6, fixed in DOMPurify 3.5.0) and
+        CVE-2026-140391 (5.1, fixed in 3.4.18). Both are SAFE_FOR_TEMPLATES bypasses whose payload
+        only runs when the sanitized output is re-parsed by a Vue/AngularJS template engine.
+        Why suppressed, not fixed:
+          - No fix to upgrade to: swagger-ui 5.36.0 is the latest webjar and the latest
+            swagger-ui-dist (checked 2026-12-08); the DOMPurify copy is inside its minified bundle.
+        Why the risk is low:
+          - Swagger UI is only served with API_DOCS_ENABLED=true. The staging and prod profiles
+            default it to false, the staging service does not set it (verified: /swagger-ui/index.html
+            answers 404 on staging), so it is reachable only on a developer's machine.
+          - Swagger UI is a React app; no Vue/AngularJS template re-parses its output.
+        Expires 2027-01-31 so the scan fails again and forces a re-check; remove it as soon as a
+        swagger-ui release bundles DOMPurify >= 3.5.0.
+   -->
+   <suppress until="2027-01-31Z">
+      <notes><![CDATA[
+         DOMPurify inside swagger-ui 5.36.0 (latest; no fixed release yet). Swagger UI is off in
+         staging/prod (API_DOCS_ENABLED=false, 404 verified) and is React, not Vue/AngularJS.
+         Re-check by 2027-01-31; drop when swagger-ui bundles DOMPurify >= 3.5.0.
+      ]]></notes>
+      <packageUrl regex="true">^pkg:javascript/DOMPurify@.*$</packageUrl>
+      <cve>CVE-2026-144292</cve>
+      <cve>CVE-2026-140391</cve>
+   </suppress>
+
+   <!--
+     2) CPE false match: io.opentelemetry:opentelemetry-api 1.62.0 and
+        io.opentelemetry.proto:opentelemetry-proto 1.10.0-alpha (Java; pulled by
+        spring-boot-opentelemetry for the OTLP metrics export, ADR-023) match the generic NVD CPE
+        cpe:2.3:a:opentelemetry:opentelemetry. Each CVE's own text names another language's SDK:
+          - CVE-2026-54285: opentelemetry-js (@opentelemetry/core W3CBaggagePropagator)
+          - CVE-2026-39882, CVE-2026-41178: OpenTelemetry-Go
+          - CVE-2026-40894: OpenTelemetry .NET (OpenTelemetry.Api NuGet)
+          - CVE-2026-44967: OpenTelemetry-cpp
+        None of that code is in the Java artifacts. All are CVSS 5.3 (below failBuildOnCVSS=7);
+        suppressed so the report only shows real findings.
+   -->
+   <suppress>
+      <notes><![CDATA[
+         CPE false match: these CVEs are for the JS, Go, .NET and C++ OpenTelemetry SDKs, not the
+         Java io.opentelemetry artifacts.
+      ]]></notes>
+      <packageUrl regex="true">^pkg:maven/io\.opentelemetry(\.proto)?/.*$</packageUrl>
+      <cve>CVE-2026-54285</cve>
+      <cve>CVE-2026-39882</cve>
+      <cve>CVE-2026-40894</cve>
+      <cve>CVE-2026-41178</cve>
+      <cve>CVE-2026-44967</cve>
+   </suppress>
+
+   <!--
+     3) CVE-2020-29582 on kotlin-stdlib-common 1.9.10 (CVSS 5.3, below the build threshold). The
+        advisory affects "JetBrains Kotlin before 1.4.21" (insecure temp file API); NVD's CPE range
+        now reads "< 2.1.0", which is why 1.9.10 started matching. 1.9.10 is after the fix, and
+        kotlin-stdlib-common cannot be bumped anyway (pom-only since 2.4.20, see above).
+   -->
+   <suppress>
+      <notes><![CDATA[
+         CVE-2020-29582 is fixed in Kotlin 1.4.21; 1.9.10 matches only through NVD's widened CPE range.
+      ]]></notes>
+      <packageUrl regex="true">^pkg:maven/org\.jetbrains\.kotlin/kotlin\-stdlib\-common@.*$</packageUrl>
+      <cve>CVE-2020-29582</cve>
+   </suppress>
+
+   <!--
      Post-Spring-Boot-4-migration finding (PR #117's own security.yml run, 2026-09-22):
      spring-boot-devtools 4.1.1 is flagged for CVE-2022-31691 (CVSS 9.8) via the CPE
      cpe:2.3:a:vmware:spring_boot_tools:4.1.1:*:*:*:*:*:*:*. This is a CPE false match,
