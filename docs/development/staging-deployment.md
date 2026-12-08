@@ -1042,6 +1042,118 @@ the workflow only ships new images.
 Vercel retired on 2026-12-08: its URL left `CORS_ALLOWED_ORIGINS` and the privacy notice's
 processors, and the owner deleted the Vercel project (`brewdeck-staging`) and its GitHub app.
 
+## 16. dev environment at `dev.brewdeck.com.mx` (2026-12-08)
+
+`dev` follows **`develop`**: every merge that touches the API or the web redeploys it, Dependabot
+merges included. Staging stays on `master` releases and is the UAT environment
+([ADR-024](../decisions/ADR-024-web-on-cloud-run-and-domain.md)). Same Google Cloud project as
+staging; everything else is separate.
+
+| Part | dev | Staging (for comparison) |
+|---|---|---|
+| Web | `brewdeck-web-dev`, runtime `brewdeck-web-dev-runtime` (no roles) | `brewdeck-web-staging` |
+| API | `brewdeck-api-dev`, runtime `brewdeck-api-dev-runtime` | `brewdeck-api-staging` |
+| Database | Neon project **`brewdeck-dev`** (own free quota; 0.25 CU; direct endpoint) | Neon `brewdeck-staging` |
+| Secrets | `brewdeck-dev-jwt-secret`, `brewdeck-dev-db-password`; shares `brewdeck-mail-password` | `brewdeck-jwt-secret`, `brewdeck-db-password` |
+| Images | packages `brewdeck-api-dev`, `brewdeck-web-dev` (the keep-latest-2 cleanup counts per package, so dev deploys never evict staging's images) | `brewdeck-api`, `brewdeck-web` |
+| Deploys | `deploy-api-dev.yml`, `deploy-web-dev.yml` on pushes to `develop` | `deploy-*-staging.yml` on `master` |
+| GitHub | environment `dev` (deployment branch: `develop`) | environment `staging` (`master`) |
+| Identity | pool **`github-dev`** (provider condition: this repo and `refs/heads/develop`), deployer `brewdeck-dev-deployer` | pool `github`, `brewdeck-deployer` |
+| Retention job | none (dev data is disposable) | `brewdeck-retention-staging` |
+
+**Why a separate Workload Identity pool:** the staging deployer trusts every token from its pool
+whose repository matches. A develop provider in the same pool would let a `develop` workflow, which
+runs Dependabot's automerged code, impersonate the staging deployer. The `github-dev` pool only
+issues develop tokens, and only the dev deployer trusts it.
+
+**What the dev deployer may do:** `artifactregistry.writer` on the `brewdeck` repository,
+`run.developer` on the two dev services only (granted per service, not per project), and act as
+the two dev runtime accounts. It cannot touch staging services.
+
+**Spring profile:** dev runs the `staging` profile (same hosted settings: required secrets, Hikari
+for Neon, Swagger off) with `BREWDECK_FEATURE_FLAGS_ENVIRONMENT=dev`, so feature flags resolve to
+their `dev` rows (`EnvironmentResolver`'s override). The AI assistant stays off: `AI_ENABLED` is
+unset (false), and the `dev` row of `brew-recipe-ai-assistant`, seeded on by V13, was turned off
+in the dev database so the UI does not offer it.
+
+### 16.1 One-time setup (done 2026-12-08)
+
+```bash
+source ~/brewdeck-staging/env.sh; P=$GCP_PROJECT
+PN=$(gcloud projects describe $P --format='value(projectNumber)')
+gcloud iam service-accounts create brewdeck-api-dev-runtime --display-name "BrewDeck API dev runtime"
+gcloud iam service-accounts create brewdeck-web-dev-runtime --display-name "BrewDeck web dev runtime (no roles)"
+gcloud iam service-accounts create brewdeck-dev-deployer --display-name "BrewDeck dev deployer (GitHub Actions, develop)"
+
+openssl rand -base64 48 | tr -d '\n' | gcloud secrets create brewdeck-dev-jwt-secret --data-file=-
+# brewdeck-dev-db-password: from the clipboard, never echoed (see the owner's script).
+for s in brewdeck-dev-jwt-secret brewdeck-dev-db-password brewdeck-mail-password; do
+  gcloud secrets add-iam-policy-binding $s --role=roles/secretmanager.secretAccessor \
+    --member="serviceAccount:brewdeck-api-dev-runtime@$P.iam.gserviceaccount.com"
+done
+
+gcloud iam workload-identity-pools create github-dev --location=global --display-name="GitHub Actions (develop)"
+gcloud iam workload-identity-pools providers create-oidc brewdeck --workload-identity-pool=github-dev \
+  --location=global --issuer-uri="https://token.actions.githubusercontent.com" \
+  --attribute-mapping="google.subject=assertion.sub,attribute.repository_id=assertion.repository_id,attribute.ref=assertion.ref" \
+  --attribute-condition="assertion.repository_id=='1226185460' && assertion.ref=='refs/heads/develop'"
+DEP=brewdeck-dev-deployer@$P.iam.gserviceaccount.com
+gcloud iam service-accounts add-iam-policy-binding $DEP --role=roles/iam.workloadIdentityUser \
+  --member="principalSet://iam.googleapis.com/projects/$PN/locations/global/workloadIdentityPools/github-dev/attribute.repository_id/1226185460"
+gcloud artifacts repositories add-iam-policy-binding brewdeck --location=$REGION \
+  --member="serviceAccount:$DEP" --role=roles/artifactregistry.writer
+for r in brewdeck-api-dev-runtime brewdeck-web-dev-runtime; do
+  gcloud iam service-accounts add-iam-policy-binding $r@$P.iam.gserviceaccount.com \
+    --member="serviceAccount:$DEP" --role=roles/iam.serviceAccountUser
+done
+```
+
+GitHub environment `dev`: deployment branch `develop`; variables `GCP_PROJECT_ID`, `GCP_REGION`,
+`GCP_DEPLOY_SERVICE_ACCOUNT` (`brewdeck-dev-deployer@…`) and `GCP_WORKLOAD_IDENTITY_PROVIDER`
+(`projects/<number>/locations/global/workloadIdentityPools/github-dev/providers/brewdeck`).
+
+### 16.2 First deploy of the services (by hand)
+
+The workflows only ship new images, so the services are created once, with an initial image
+pushed to the dev packages (`docker tag` + `docker push`):
+
+```bash
+gcloud run deploy brewdeck-api-dev --image "$REGION-docker.pkg.dev/$P/brewdeck/brewdeck-api-dev:<sha>" \
+  --service-account brewdeck-api-dev-runtime@$P.iam.gserviceaccount.com --allow-unauthenticated \
+  --cpu 1 --memory 1Gi --cpu-boost --min-instances 0 --max-instances 1 \
+  --env-vars-file ~/brewdeck-staging/api-dev.env.yaml \
+  --set-secrets=DB_PASSWORD=brewdeck-dev-db-password:latest,BREWDECK_JWT_SECRET=brewdeck-dev-jwt-secret:latest,SPRING_MAIL_PASSWORD=brewdeck-mail-password:latest \
+  --labels app=brewdeck,env=dev
+
+gcloud run deploy brewdeck-web-dev --image "$REGION-docker.pkg.dev/$P/brewdeck/brewdeck-web-dev:<sha>" \
+  --service-account brewdeck-web-dev-runtime@$P.iam.gserviceaccount.com --allow-unauthenticated \
+  --port 8080 --cpu 1 --memory 512Mi --cpu-boost --min-instances 0 --max-instances 1 --labels app=brewdeck,env=dev
+
+for s in brewdeck-api-dev brewdeck-web-dev; do
+  gcloud run services add-iam-policy-binding $s --region $REGION \
+    --member="serviceAccount:$DEP" --role=roles/run.developer
+done
+```
+
+`~/brewdeck-staging/api-dev.env.yaml` (outside the repository) is a copy of `api.env.yaml` with
+`DB_URL`/`DB_USER` for the Neon dev project (direct host, no `-pooler`), both URLs set to
+`https://dev.brewdeck.com.mx`, and `BREWDECK_FEATURE_FLAGS_ENVIRONMENT: "dev"`. Keep
+`BREWDECK_MAIL_FROM` as `Name <address>` with the angle brackets: without them the API refuses to
+start (`not a valid sender address`).
+
+After the first start (Flyway applies every migration), turn the AI flag off for `dev`:
+
+```bash
+PGPASSWORD=$(gcloud secrets versions access latest --secret brewdeck-dev-db-password) \
+  psql "host=<NEON_DEV_HOST> dbname=brewdeck user=<NEON_DEV_USER> sslmode=require" \
+  -c "update feature_flags set enabled=false where feature_key='brew-recipe-ai-assistant' and environment='dev'"
+```
+
+### 16.3 Domain
+
+Same as 15.2 with `dev.brewdeck.com.mx` → `brewdeck-web-dev` (domain mapping through the REST API,
+then `CNAME dev → ghs.googlehosted.com`, DNS only).
+
 ## Next
 
 Optional follow-ups:
