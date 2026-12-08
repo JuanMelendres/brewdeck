@@ -340,7 +340,11 @@ Steps: [staging runbook §15](../../development/staging-deployment.md).
 
 ## 16. Decision
 
-Decision pending (owner to confirm Cloud Run for the web; an ADR amending ADR-017 follows).
+- **Decision:** web on Cloud Run, domain `brewdeck.com.mx` with DNS on Cloudflare; Workers Paid as
+  the fallback.
+- **Date:** 2026-12-08
+- **Owner:** Juan (product owner)
+- **Status:** Accepted — [ADR-024](../../decisions/ADR-024-web-on-cloud-run-and-domain.md)
 
 ## 17. Next Steps
 

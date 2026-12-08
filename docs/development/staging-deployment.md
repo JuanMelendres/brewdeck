@@ -1014,7 +1014,29 @@ gcloud run services update brewdeck-api-staging --region "$REGION" \
 Mirror both values in `~/brewdeck-staging/api.env.yaml`. From now on, email links point to
 `staging.brewdeck.com.mx`.
 
-TODO: a GitHub Actions workflow for web deploys (like section 12), then turn off the Vercel project.
+### 15.4 Automated web deploys (GitHub Actions)
+
+`.github/workflows/deploy-web-staging.yml` runs on pushes to `master` that touch `brewdeck-web/**`
+(or by hand from `master`). It reuses section 12's Workload Identity Federation, deployer account
+and `staging` environment variables. It reads the API URL from the live API service, builds the
+image with it, deploys a candidate revision with no traffic, checks `/login`, `/privacy` and the
+`/api/*` proxy (`/api/auth/refresh` without a cookie must answer 401), then moves traffic.
+
+One-time setup: let the deployer act as the web's runtime account (the only grant it needs beyond
+section 12):
+
+```bash
+gcloud iam service-accounts add-iam-policy-binding \
+  "brewdeck-web-runtime@$GCP_PROJECT.iam.gserviceaccount.com" \
+  --member="serviceAccount:brewdeck-deployer@$GCP_PROJECT.iam.gserviceaccount.com" \
+  --role=roles/iam.serviceAccountUser
+```
+
+Done on 2026-12-08. The service settings (account, size, scaling, public access) come from 15.1;
+the workflow only ships new images.
+
+TODO: once the workflow has deployed a release, turn off the Vercel project, remove its URL from
+`CORS_ALLOWED_ORIGINS`, and drop Vercel from the privacy notice's processors (ADR-024).
 
 ## Next
 
