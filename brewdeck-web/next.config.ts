@@ -22,10 +22,12 @@ const nextConfig: NextConfig = {
     // to 90 s for it (OLLAMA_TIMEOUT_SECONDS), so the proxy must outlast that.
     proxyTimeout: 100_000,
   },
-  // The legal pages read their Markdown at request time (LEGAL-01); trace it into the server bundle.
-  outputFileTracingIncludes: {
-    "/privacy": ["./content/legal/**/*"],
-    "/terms": ["./content/legal/**/*"],
+  turbopack: {
+    rules: {
+      // The legal pages bundle their Markdown at build time (`?raw` imports, LEGAL-01), so they
+      // need no filesystem at request time (Cloudflare Workers has none).
+      "*.md": { condition: { query: "?raw" }, type: "text" },
+    },
   },
   async headers() {
     const security = securityHeaderRules({

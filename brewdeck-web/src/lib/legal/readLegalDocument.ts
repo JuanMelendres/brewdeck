@@ -1,14 +1,21 @@
-import { readFile } from 'node:fs/promises';
-import path from 'node:path';
+import privacyEn from '../../../content/legal/privacy.en.md?raw';
+import privacyEs from '../../../content/legal/privacy.es.md?raw';
+import termsEn from '../../../content/legal/terms.en.md?raw';
+import termsEs from '../../../content/legal/terms.es.md?raw';
 import type { AppLocale } from '@/i18n/config';
 
 export type LegalDocumentKind = 'privacy' | 'terms';
 
 /**
- * Reads a legal text from `content/legal/` on the server (LEGAL-01). These Markdown files are the
- * single source of the texts; `next.config.ts` traces them into the server bundle.
+ * The legal texts (LEGAL-01). The Markdown files in `content/legal/` stay the single source; they
+ * are bundled at build time (`?raw` imports, see the Turbopack rule in `next.config.ts`) instead of
+ * read from disk, so the pages also work on hosts without a filesystem, such as Cloudflare Workers.
  */
-export async function readLegalDocument(kind: LegalDocumentKind, locale: AppLocale): Promise<string> {
-  const file = path.join(process.cwd(), 'content', 'legal', `${kind}.${locale}.md`);
-  return readFile(file, 'utf8');
+const LEGAL_DOCUMENTS: Record<LegalDocumentKind, Record<AppLocale, string>> = {
+  privacy: { en: privacyEn, es: privacyEs },
+  terms: { en: termsEn, es: termsEs },
+};
+
+export function readLegalDocument(kind: LegalDocumentKind, locale: AppLocale): string {
+  return LEGAL_DOCUMENTS[kind][locale];
 }
