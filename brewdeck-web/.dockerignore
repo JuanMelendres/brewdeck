@@ -1,0 +1,14 @@
+node_modules
+.next
+.open-next
+.wrangler
+.vercel
+.env*
+.dev.vars*
+coverage
+playwright-report
+test-results
+e2e
+tsconfig.tsbuildinfo
+Dockerfile
+.dockerignore

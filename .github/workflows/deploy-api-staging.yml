@@ -1,7 +1,7 @@
 name: Deploy API to staging
 
 # Staging follows master (ADR-017): every release that touches the API redeploys it. The web app
-# deploys itself through Vercel's Git integration. Setup (Workload Identity Federation, deployer
+# deploys with deploy-web-staging.yml (ADR-024). Setup (Workload Identity Federation, deployer
 # service account, the "staging" environment and its variables) is in
 # docs/development/staging-deployment.md, step 12.
 on:

@@ -48,7 +48,7 @@
 		     JsonTemplateLayout's message resolver, so the defect is not reachable here,
 		     but the bump is free and low risk. -->
 		<log4j2.version>2.26.1</log4j2.version>
-		<commons-lang3.version>3.21.0</commons-lang3.version>
+		<commons-lang3.version>3.22.0</commons-lang3.version>
 		<sonar.projectKey>JuanMelendres_brewdeck</sonar.projectKey>
 		<sonar.organization>juanmelendres</sonar.organization>
 		<sonar.host.url>https://sonarcloud.io</sonar.host.url>
@@ -86,7 +86,7 @@
 			<dependency>
 				<groupId>org.webjars</groupId>
 				<artifactId>swagger-ui</artifactId>
-				<version>5.34.0</version>
+				<version>5.36.0</version>
 			</dependency>
 			<!-- CVE-2026-53914 (kotlin-stdlib/-reflect, transitive via com.anthropic:anthropic-java's
 			     OkHttp/Jackson-Kotlin integration, resolved at 1.9.25) was suppressed in round 1
@@ -169,7 +169,7 @@
 		<dependency>
 			<groupId>org.bouncycastle</groupId>
 			<artifactId>bcprov-jdk18on</artifactId>
-			<version>1.86</version>
+			<version>1.87</version>
 		</dependency>
 		<dependency>
 			<groupId>org.springframework.boot</groupId>
@@ -367,7 +367,7 @@
 			<plugin>
 				<groupId>org.jacoco</groupId>
 				<artifactId>jacoco-maven-plugin</artifactId>
-				<version>0.8.15</version>
+				<version>0.8.16</version>
 				<configuration>
 					<excludes>
 						<exclude>**/*Application.class</exclude>

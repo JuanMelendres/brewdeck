@@ -1,0 +1,109 @@
+name: Deploy web to staging
+
+# Staging follows master (ADR-017, ADR-024): every release that touches the web app redeploys it
+# to Cloud Run, served at https://staging.brewdeck.com.mx. It reuses the API deploy's Workload
+# Identity Federation, deployer service account and "staging" environment variables
+# (docs/development/staging-deployment.md, steps 12 and 15).
+on:
+  push:
+    branches: [master]
+    paths:
+      - "brewdeck-web/**"
+      - ".github/workflows/deploy-web-staging.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Never run two deploys at once, and never cancel one halfway through.
+concurrency:
+  group: deploy-web-staging
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Build and deploy web (staging)
+    # Release PRs already passed web-ci before merging; a manual run is only allowed from master.
+    if: github.ref == 'refs/heads/master'
+    runs-on: ubuntu-latest
+    environment:
+      name: staging
+      url: https://staging.brewdeck.com.mx
+    permissions:
+      contents: read
+      id-token: write # OIDC token for Workload Identity Federation; no JSON key exists.
+
+    env:
+      SERVICE: brewdeck-web-staging
+      API_SERVICE: brewdeck-api-staging
+      PUBLIC_URL: https://staging.brewdeck.com.mx
+      REGION: ${{ vars.GCP_REGION }}
+      IMAGE: ${{ vars.GCP_REGION }}-docker.pkg.dev/${{ vars.GCP_PROJECT_ID }}/brewdeck/brewdeck-web:${{ github.sha }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Authenticate to Google Cloud
+        uses: google-github-actions/auth@v3
+        with:
+          project_id: ${{ vars.GCP_PROJECT_ID }}
+          workload_identity_provider: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ vars.GCP_DEPLOY_SERVICE_ACCOUNT }}
+
+      - name: Set up gcloud
+        uses: google-github-actions/setup-gcloud@v3
+
+      # next.config.ts rewrites() is evaluated at build time, so the API origin is baked into the
+      # image. It is read from the live API service, so it never drifts from what is deployed.
+      - name: Build and push image
+        run: |
+          api_url=$(gcloud run services describe "$API_SERVICE" --region="$REGION" --format='value(status.url)')
+          test -n "$api_url"
+          gcloud auth configure-docker "$REGION-docker.pkg.dev" --quiet
+          docker build --build-arg API_PROXY_TARGET="$api_url" -t "$IMAGE" brewdeck-web
+          docker push "$IMAGE"
+
+      # The service's settings (runtime account, CPU, memory, scaling, public access) were set
+      # once by hand (staging-deployment.md, step 15.1); a deploy only ships the new image.
+      - name: Deploy candidate revision (no traffic)
+        id: candidate
+        run: |
+          gcloud run deploy "$SERVICE" --image="$IMAGE" --region="$REGION" \
+            --no-traffic --tag=candidate --quiet
+          url=$(gcloud run services describe "$SERVICE" --region="$REGION" --format=json \
+            | jq -r '.status.traffic[] | select(.tag == "candidate") | .url')
+          echo "url=$url" >> "$GITHUB_OUTPUT"
+
+      - name: Check candidate
+        env:
+          CANDIDATE_URL: ${{ steps.candidate.outputs.url }}
+        run: |
+          # A page that renders on the server, a legal text bundled at build time, and the /api
+          # proxy (refresh without a cookie must reach the API and come back 401).
+          for attempt in $(seq 1 24); do
+            login=$(curl -s -o /dev/null -w '%{http_code}' --max-time 15 "$CANDIDATE_URL/login" || true)
+            privacy=$(curl -s -o /dev/null -w '%{http_code}' --max-time 15 "$CANDIDATE_URL/privacy" || true)
+            proxy=$(curl -s -o /dev/null -w '%{http_code}' --max-time 30 -X POST \
+              -H 'X-Requested-With: XMLHttpRequest' "$CANDIDATE_URL/api/auth/refresh" || true)
+            echo "attempt $attempt: /login=$login /privacy=$privacy /api/auth/refresh=$proxy"
+            if [ "$login" = 200 ] && [ "$privacy" = 200 ] && [ "$proxy" = 401 ]; then exit 0; fi
+            sleep 5
+          done
+          echo "::error::Candidate failed its checks; traffic stays on the current revision."
+          exit 1
+
+      - name: Send traffic to the new revision
+        run: gcloud run services update-traffic "$SERVICE" --region="$REGION" --to-latest --quiet
+
+      - name: Summary
+        run: |
+          revision=$(gcloud run services describe "$SERVICE" --region="$REGION" \
+            --format='value(status.latestReadyRevisionName)')
+          {
+            echo "### Web deployed to staging"
+            echo "- Commit: \`${GITHUB_SHA::7}\`"
+            echo "- Revision: \`$revision\`"
+            echo "- Image: \`$IMAGE\`"
+            echo "- URL: $PUBLIC_URL"
+          } >> "$GITHUB_STEP_SUMMARY"
