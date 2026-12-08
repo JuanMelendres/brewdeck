@@ -17,6 +17,9 @@ const apiProxyTarget = process.env.API_PROXY_TARGET ?? "http://localhost:8080";
 const allowIndexing = process.env.ALLOW_INDEXING === "true";
 
 const nextConfig: NextConfig = {
+  // The Docker image (Dockerfile, Cloud Run) needs a self-contained server; Vercel and `pnpm start`
+  // (Playwright) keep the default output.
+  output: process.env.NEXT_OUTPUT === "standalone" ? "standalone" : undefined,
   experimental: {
     // The proxy's default is 30 s. A local AI model can take longer (ADR-016), and the API waits up
     // to 90 s for it (OLLAMA_TIMEOUT_SECONDS), so the proxy must outlast that.
