@@ -4,7 +4,7 @@ Checks that automated tests cannot cover: they need a real browser, a real inbox
 or the owner's judgement. Automated suites are described in [test-plan.md](test-plan.md).
 
 **How to use it:**
-- Run the checks on staging: web `https://brewdeck-staging.vercel.app`, API on Cloud Run
+- Run the checks on staging: web `https://staging.brewdeck.com.mx`, API on Cloud Run
   (runbook: [staging-deployment.md](../development/staging-deployment.md)).
 - Tick a check (`[x]`) and add the date. If it fails, leave it unticked, add a note, and open a
   backlog item.

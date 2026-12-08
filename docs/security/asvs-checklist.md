@@ -98,6 +98,6 @@ Paths are relative to `brewdeck-api/src/main/java/com/brewdeck/brewdeck_api/` (c
 | Gap | Backlog |
 |---|---|
 | Per-IP rate limits act as one global bucket behind the Next proxy | PROD-01 (M1) |
-| `run.app` URL bypasses Vercel's firewall | PROD-01 |
+| `run.app` URL is public and bypasses the web | PROD-01 |
 | CSP is Report-Only and allows `'unsafe-inline'` | AUTH-05.1 follow-up |
 | AUTH-01 (reported login redirect) not reproducible from code | AUTH-01: needs a repro on staging |
