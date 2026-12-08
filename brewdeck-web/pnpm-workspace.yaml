@@ -7,5 +7,8 @@ allowBuilds:
   '@parcel/watcher': false
   '@swc/core': false
   core-js: false
+  # esbuild and workerd: wrangler bundles the Worker and runs it locally (Cloudflare Workers POC).
+  esbuild: true
   sharp: true
   unrs-resolver: true
+  workerd: true

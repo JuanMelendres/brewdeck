@@ -1,0 +1,16 @@
+// Cloudflare Workers POC (docs/product/spikes/cloudflare-amplify-hosting-spike.md, section 11).
+// API_PROXY_TARGET is read by next.config.ts rewrites() at BUILD time, so set it in the build env.
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "brewdeck-web",
+  "main": ".open-next/worker.js",
+  "compatibility_date": "2026-12-01",
+  "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
+  "assets": {
+    "directory": ".open-next/assets",
+    "binding": "ASSETS"
+  },
+  "observability": {
+    "enabled": true
+  }
+}

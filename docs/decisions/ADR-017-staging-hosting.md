@@ -2,7 +2,8 @@
 
 ## Status
 Accepted (2026-10-15). The owner chose Google Cloud over AWS for staging; AWS practice comes
-later. See the [free hosting spike](../product/spikes/free-hosting-spike.md).
+later. **Amended by [ADR-024](ADR-024-web-on-cloud-run-and-domain.md) (2026-12-08):** the web moves
+from Vercel to Cloud Run at `staging.brewdeck.com.mx`; the API and database parts below still apply. See the [free hosting spike](../product/spikes/free-hosting-spike.md).
 
 ## Date
 2026-10-15

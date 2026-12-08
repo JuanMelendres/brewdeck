@@ -5,6 +5,6 @@ import { readLegalDocument } from '@/lib/legal/readLegalDocument';
 
 export default async function PrivacyPage() {
   const locale = await getLocale();
-  const markdown = await readLegalDocument('privacy', isLocale(locale) ? locale : DEFAULT_LOCALE);
+  const markdown = readLegalDocument('privacy', isLocale(locale) ? locale : DEFAULT_LOCALE);
   return <LegalDocument markdown={markdown} />;
 }
