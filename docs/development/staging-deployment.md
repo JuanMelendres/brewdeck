@@ -6,7 +6,7 @@ are in [ADR-017](../decisions/ADR-017-staging-hosting.md) and the
 
 | Part | Service | Free limit (checked 2026-10-15) |
 |---|---|---|
-| Web (Next.js) | Vercel Hobby | Personal, non-commercial use; stops at its limits instead of billing |
+| Web (Next.js) | Vercel Hobby, being replaced by Cloud Run at `staging.brewdeck.com.mx` (section 15) | Personal, non-commercial use; stops at its limits instead of billing |
 | API (Spring Boot) | Google Cloud Run, `us-central1` | 180,000 vCPU-s, 360,000 GiB-s and 2 M requests per month |
 | Database | Neon Free, AWS `us-east-2` | 100 CU-hours per month, 1 GB storage, scales to zero after 5 min |
 | Email | Gmail with an app password | About 500 emails per day |
@@ -937,6 +937,84 @@ a minute is negligible.
 
 To turn it off: `gcloud run services update brewdeck-api-staging --region="$REGION"
 --update-env-vars=OTLP_METRICS_ENABLED=false` (and the same for the job).
+
+## 15. Web on Cloud Run at `staging.brewdeck.com.mx` (2026-12-08)
+
+The owner will charge for BrewDeck, and Vercel Hobby is non-commercial, so the web also runs on
+Cloud Run (free tier, commercial use allowed). Measurements and alternatives are in the
+[Cloudflare, Amplify and Cloud Run hosting spike](../product/spikes/cloudflare-amplify-hosting-spike.md).
+Vercel keeps running until it is turned off; the API accepts both origins meanwhile.
+
+| Part | Value |
+|---|---|
+| Domain | `brewdeck.com.mx`, DNS on Cloudflare (Free plan) |
+| Web service | `brewdeck-web-staging`, 1 vCPU, 512 MiB, `min-instances=0`, `max-instances=1`, startup CPU boost |
+| Runtime account | `brewdeck-web-runtime` with **no roles** (the web needs no GCP access) |
+| Public URL | `https://staging.brewdeck.com.mx` (Cloud Run domain mapping, Google-managed certificate) |
+| DNS record | `CNAME staging → ghs.googlehosted.com`, **DNS only** (grey cloud) |
+
+**Subdomains:** `staging.` now, `dev.` when a dev environment exists, the apex and `www.` for
+production. The API has no public hostname of its own: the browser only talks to the web (ADR-013).
+
+**Cloudflare token (local only):** a token scoped to the `brewdeck.com.mx` zone with
+`Zone → DNS → Edit` and `Zone → Zone Settings → Edit`, kept in `~/brewdeck-staging/cloudflare.env`
+(mode 600) as `export CLOUDFLARE_API_TOKEN=…`. Never in the repository or `env.sh`.
+
+### 15.1 Build and deploy the web
+
+`rewrites()` is evaluated at build time, so the API URL is a build argument:
+
+```bash
+source ~/brewdeck-staging/env.sh
+API_URL=$(gcloud run services describe brewdeck-api-staging --region "$REGION" --format='value(status.url)')
+IMG="$REGION-docker.pkg.dev/$GCP_PROJECT/brewdeck/brewdeck-web:$(git rev-parse --short HEAD)"
+docker build --platform linux/amd64 --build-arg API_PROXY_TARGET="$API_URL" -t "$IMG" brewdeck-web
+docker push "$IMG"
+
+# Once: gcloud iam service-accounts create brewdeck-web-runtime --display-name "BrewDeck web runtime (no roles)"
+gcloud run deploy brewdeck-web-staging --image "$IMG" --region "$REGION" \
+  --service-account "brewdeck-web-runtime@$GCP_PROJECT.iam.gserviceaccount.com" \
+  --allow-unauthenticated --port 8080 --cpu 1 --memory 512Mi \
+  --min-instances 0 --max-instances 1 --cpu-boost --labels app=brewdeck,env=staging
+```
+
+### 15.2 Domain mapping (once)
+
+1. Verify the domain for your Google account: `gcloud domains verify brewdeck.com.mx` opens Search
+   Console; add its `google-site-verification` TXT record in Cloudflare and click **Verify**.
+2. Create the mapping. `gcloud beta run domain-mappings create` needs the beta component; the REST
+   API does the same without it:
+
+   ```bash
+   BASE="https://$REGION-run.googleapis.com/apis/domains.cloudrun.com/v1/namespaces/$GCP_PROJECT/domainmappings"
+   curl -s -X POST -H "Authorization: Bearer $(gcloud auth print-access-token)" \
+     -H "Content-Type: application/json" "$BASE" -d "{
+       \"apiVersion\":\"domains.cloudrun.com/v1\",\"kind\":\"DomainMapping\",
+       \"metadata\":{\"name\":\"staging.brewdeck.com.mx\",\"namespace\":\"$GCP_PROJECT\"},
+       \"spec\":{\"routeName\":\"brewdeck-web-staging\",\"certificateMode\":\"AUTOMATIC\"}}"
+   ```
+
+3. Add `CNAME staging → ghs.googlehosted.com` in Cloudflare with the proxy **off**.
+4. Wait for the certificate: `curl -s -H "Authorization: Bearer $(gcloud auth print-access-token)"
+   "$BASE/staging.brewdeck.com.mx"` until `Ready` and `CertificateProvisioned` are `True`. It took
+   ~51 minutes, then ~3 more minutes until every HTTPS connection succeeded.
+
+Keep the record **DNS only**: Google renews the certificate by reaching Cloud Run directly, and the
+Cloudflare proxy can break that. Caching through Cloudflare is a separate, later decision.
+
+### 15.3 Point the API at the new web URL
+
+Same as step 6.4, keeping the Vercel origin while it still runs:
+
+```bash
+gcloud run services update brewdeck-api-staging --region "$REGION" \
+  --update-env-vars='^@^CORS_ALLOWED_ORIGINS=https://staging.brewdeck.com.mx,https://brewdeck-staging.vercel.app@BREWDECK_MAIL_FRONTEND_BASE_URL=https://staging.brewdeck.com.mx'
+```
+
+Mirror both values in `~/brewdeck-staging/api.env.yaml`. From now on, email links point to
+`staging.brewdeck.com.mx`.
+
+TODO: a GitHub Actions workflow for web deploys (like section 12), then turn off the Vercel project.
 
 ## Next
 

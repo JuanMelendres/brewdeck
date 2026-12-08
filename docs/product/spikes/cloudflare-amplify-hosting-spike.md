@@ -332,9 +332,15 @@ Pro ($20 USD/month per member)**. **Recommended: Cloud Run for the web**, next t
 the domain and proxied DNS (free CDN) on Cloudflare; Workers Paid stays the fallback if traffic
 outgrows the free tier or cold starts become a problem. The database stays on Neon.
 
+**Domain set up (2026-12-08):** `brewdeck.com.mx` with DNS on Cloudflare; `staging.brewdeck.com.mx`
+is a Cloud Run domain mapping to `brewdeck-web-staging` (certificate by Google Trust Services,
+~51 min to issue). All pages, the `/api/*` proxy (401/400 pass-through) and headers checked over
+HTTPS; the API's `CORS_ALLOWED_ORIGINS` and `BREWDECK_MAIL_FRONTEND_BASE_URL` now point at it.
+Steps: [staging runbook §15](../../development/staging-deployment.md).
+
 ## 16. Decision
 
-Decision pending.
+Decision pending (owner to confirm Cloud Run for the web; an ADR amending ADR-017 follows).
 
 ## 17. Next Steps
 
