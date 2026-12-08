@@ -48,7 +48,7 @@ database parts of ADR-017 stay as they are. Evidence: the
     `dev.` when a dev environment exists, the apex and `www.` for production. The API gets no
     hostname of its own (ADR-013).
 - **API settings:** `BREWDECK_MAIL_FRONTEND_BASE_URL` points at the web domain;
-  `CORS_ALLOWED_ORIGINS` lists it (plus the Vercel URL until Vercel is turned off).
+  `CORS_ALLOWED_ORIGINS` lists it.
 - **Fallback:** the OpenNext/Wrangler build (`pnpm cf:build`, `wrangler.jsonc`) stays in the
   repository. If Cloud Run's free tier or cold starts become a problem, the web can move to
   Cloudflare Workers Paid without code changes.
@@ -74,8 +74,8 @@ database parts of ADR-017 stay as they are. Evidence: the
     lives only on the owner's machine (`~/brewdeck-staging/cloudflare.env`, mode 600).
   - The `run.app` URLs stay public (backlog PROD-01 still applies).
 - **Follow-ups:**
-  - Turn off the Vercel project, remove its URL from `CORS_ALLOWED_ORIGINS`, and remove Vercel as
-    a processor from the privacy notice and the legal README (LEGAL-01) in the same change.
+  - ~~Turn off the Vercel project, remove its URL from `CORS_ALLOWED_ORIGINS`, and remove Vercel as
+    a processor from the privacy notice and the legal README (LEGAL-01) in the same change.~~ Done 2026-12-08.
   - Decide on Cloudflare caching (proxied record) with a certificate strategy that survives
     renewal.
   - Production environment and the apex domain (PROD-02); a domain-based email sender (PROD-03).

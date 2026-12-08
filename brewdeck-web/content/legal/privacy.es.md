@@ -55,9 +55,8 @@ encargadas, artículo 2 de la LFPDPPP), no para fines propios:
 
 | Proveedor | Servicio | Ubicación de los datos |
 |---|---|---|
-| Google Cloud (Google LLC) | Servidor de la aplicación y registros técnicos | Estados Unidos |
+| Google Cloud (Google LLC) | Sitio web, servidor de la aplicación y registros técnicos | Estados Unidos |
 | Neon (Neon, Inc., sobre Amazon Web Services) | Base de datos | Estados Unidos |
-| Vercel (Vercel Inc.) | Sitio web | Estados Unidos |
 | Google (Gmail) | Envío de correos de la cuenta | Estados Unidos |
 
 Tus datos se almacenan fuera de México. No transferimos tus datos a terceros para sus propias

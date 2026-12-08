@@ -56,9 +56,8 @@ We use these providers to run BrewDeck. They process your data only on our instr
 
 | Provider | Service | Data location |
 |---|---|---|
-| Google Cloud (Google LLC) | Application server and technical logs | United States |
+| Google Cloud (Google LLC) | Website, application server and technical logs | United States |
 | Neon (Neon, Inc., on Amazon Web Services) | Database | United States |
-| Vercel (Vercel Inc.) | Website | United States |
 | Google (Gmail) | Account emails | United States |
 
 Your data is stored outside Mexico. We do not transfer your data to third parties for their own

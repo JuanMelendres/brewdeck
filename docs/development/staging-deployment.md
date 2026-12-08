@@ -6,7 +6,7 @@ are in [ADR-017](../decisions/ADR-017-staging-hosting.md) and the
 
 | Part | Service | Free limit (checked 2026-10-15) |
 |---|---|---|
-| Web (Next.js) | Vercel Hobby, being replaced by Cloud Run at `staging.brewdeck.com.mx` (section 15) | Personal, non-commercial use; stops at its limits instead of billing |
+| Web (Next.js) | Google Cloud Run at `staging.brewdeck.com.mx` (section 15; Vercel retired 2026-12-08) | Shares the Cloud Run free tier with the API |
 | API (Spring Boot) | Google Cloud Run, `us-central1` | 180,000 vCPU-s, 360,000 GiB-s and 2 M requests per month |
 | Database | Neon Free, AWS `us-east-2` | 100 CU-hours per month, 1 GB storage, scales to zero after 5 min |
 | Email | Gmail with an app password | About 500 emails per day |
@@ -30,7 +30,8 @@ note (a password manager is best). **Do not commit them.**
 You need:
 
 - A Google account for Google Cloud and a card for its billing account.
-- A GitHub login for Neon and Vercel.
+- A GitHub login for Neon.
+- A Cloudflare account with the `brewdeck.com.mx` zone (section 15).
 - A separate Gmail account for sending mail (step 2).
 - On your Mac:
   - **Google Cloud CLI:** `brew install --cask google-cloud-sdk`, then `gcloud init`.
@@ -306,9 +307,9 @@ cat > ~/brewdeck-staging/api.env.yaml <<'EOF'
 SPRING_PROFILES_ACTIVE: "staging"
 DB_URL: "jdbc:postgresql://<NEON_HOST>/brewdeck?sslmode=require"
 DB_USER: "<NEON_USER>"
-# Replaced with the real Vercel URL in step 6.4.
-CORS_ALLOWED_ORIGINS: "https://brewdeck-staging.vercel.app"
-BREWDECK_MAIL_FRONTEND_BASE_URL: "https://brewdeck-staging.vercel.app"
+# The public web URL (section 15).
+CORS_ALLOWED_ORIGINS: "https://staging.brewdeck.com.mx"
+BREWDECK_MAIL_FRONTEND_BASE_URL: "https://staging.brewdeck.com.mx"
 BREWDECK_MAIL_ENABLED: "true"
 # Keep the angle brackets: the value is "Name <address>". Without them every email fails.
 BREWDECK_MAIL_FROM: "BrewDeck <you.staging@gmail.com>"
@@ -345,7 +346,7 @@ gcloud run deploy brewdeck-api-staging \
 
 What the settings mean:
 
-- `--allow-unauthenticated` is needed because Vercel calls the API like any browser would. The app
+- `--allow-unauthenticated` is needed because the web's Next server calls the API like any browser would. The app
   still requires a JWT for every `/api/**` route except the public ones.
 - `--min-instances=0` with the default request-based billing means idle time costs nothing.
 - `--max-instances=1` is the cost cap. It also keeps the in-memory rate limits and caches on a
@@ -391,7 +392,10 @@ If it fails:
 
 **Save:** `API_URL` (`https://brewdeck-api-staging-….run.app`).
 
-## 6. Web on Vercel
+## 6. Web on Vercel (retired)
+
+> **Retired on 2026-12-08.** The web runs on Cloud Run (section 15, [ADR-024](../decisions/ADR-024-web-on-cloud-run-and-domain.md)):
+> Vercel Hobby does not allow commercial use. Kept for history; do not follow it.
 
 ### 6.1 Import the project
 
@@ -501,7 +505,7 @@ Once step 12 is set up, releases deploy by themselves; use this section as the f
 Staging follows `master`.
 
 1. Merge the release PR `develop → master`.
-2. **Web:** Vercel deploys `master` by itself, so nothing to do.
+2. **Web:** build and deploy as in step 15.1 (`deploy-web-staging.yml` does this on every release).
 3. **API:** build and deploy the new commit.
 
    ```bash
@@ -531,7 +535,8 @@ Staging follows `master`.
   ```
 
   The next `gcloud run deploy` sends traffic to the newest revision again.
-- **Web:** Vercel **Deployments → … → Instant Rollback** on an earlier production deployment.
+- **Web:** same as the API, with `brewdeck-web-staging`:
+  `gcloud run services update-traffic brewdeck-web-staging --to-revisions=<REVISION>=100`.
 - **Database:** Flyway only moves forward. If a release needs the old schema back, use Neon
   **Restore** (6-hour window on Free) to a point before the deploy, then roll back the API.
 - **Not backward compatible: V31** (temperatures `INTEGER` → `NUMERIC(4,1)`, DATA-01). API
@@ -550,7 +555,6 @@ Check monthly, or when a budget email arrives:
   - **Artifact Registry:** at most 2 images.
   - **Cloud Run → Jobs → brewdeck-retention-staging:** one execution a day, all succeeded (step 13).
 - **Neon:** **Billing / Usage**. Watch CU-hours (limit 100), storage and egress.
-- **Vercel:** **Usage**. Watch Active CPU (4 h), requests and data transfer.
 
 ## 11. Tear down
 
@@ -562,6 +566,8 @@ When staging is no longer needed:
    gcloud scheduler jobs delete brewdeck-retention-daily --location="$REGION"
    gcloud run jobs delete brewdeck-retention-staging --region="$REGION"
    gcloud run services delete brewdeck-api-staging
+   gcloud run domain-mappings delete --domain=staging.brewdeck.com.mx --region="$REGION"  # needs gcloud beta, or the REST API (15.2)
+   gcloud run services delete brewdeck-web-staging
    gcloud artifacts repositories delete brewdeck --location="$REGION"
    gcloud secrets delete brewdeck-jwt-secret
    gcloud secrets delete brewdeck-db-password
@@ -570,8 +576,8 @@ When staging is no longer needed:
    ```
 
 2. Neon: **Project settings → Delete project**.
-3. Vercel: **Settings → Advanced → Delete Project**. Then remove the Vercel GitHub app
-   (GitHub → Settings → Applications).
+3. Cloudflare: delete the `staging` CNAME (and the `google-site-verification` TXT if the domain is
+   no longer used with Google).
 4. Gmail: revoke the app password at https://myaccount.google.com/apppasswords.
 
 ## Security notes
@@ -594,17 +600,17 @@ When staging is no longer needed:
   - Staging is `noindex`: `robots.txt` disallows everything, pages carry the meta tag and every
     response carries an `X-Robots-Tag` header, unless `ALLOW_INDEXING=true`. Polite crawlers
     (Google, Bing) obey this.
-  - For the rest, use Vercel's free firewall (**Project → Firewall**). Set **AI Bots** to *Deny*.
-    Set **Bot Protection** to *Log* first, check that it does not flag the app's own `/api/*`
-    calls, then switch it to *Challenge*. **Attack Challenge Mode** is the panic button.
-  - The `run.app` URL bypasses Vercel's firewall. Restricting it to the Next proxy (a shared-secret
-    header) is planned for production.
+  - There is no bot firewall since Vercel was retired. Cloudflare's free bot protection needs the
+    proxied (orange cloud) record, which is a pending decision (ADR-024) and makes Cloudflare a
+    processor (docs/legal/README.md).
+  - Both `run.app` URLs are public and reachable directly. Restricting the API's to the Next proxy
+    (a shared-secret header) is planned for production (PROD-01).
 
 ## 12. Automated API deploys (GitHub Actions)
 
 `.github/workflows/deploy-api-staging.yml` deploys the API every time `master` changes under
-`brewdeck-api/`, which means every release that touches the API. The web needs nothing new: Vercel
-already deploys `master` (step 6.2).
+`brewdeck-api/`, which means every release that touches the API. The web deploys with its own workflow
+(step 15.4).
 
 ### 12.1 How it works
 
@@ -943,7 +949,7 @@ To turn it off: `gcloud run services update brewdeck-api-staging --region="$REGI
 The owner will charge for BrewDeck, and Vercel Hobby is non-commercial, so the web also runs on
 Cloud Run (free tier, commercial use allowed). Measurements and alternatives are in the
 [Cloudflare, Amplify and Cloud Run hosting spike](../product/spikes/cloudflare-amplify-hosting-spike.md).
-Vercel keeps running until it is turned off; the API accepts both origins meanwhile.
+Vercel was retired on 2026-12-08, after the first workflow deploy (release #402).
 
 | Part | Value |
 |---|---|
@@ -1004,11 +1010,9 @@ Cloudflare proxy can break that. Caching through Cloudflare is a separate, later
 
 ### 15.3 Point the API at the new web URL
 
-Same as step 6.4, keeping the Vercel origin while it still runs:
-
 ```bash
 gcloud run services update brewdeck-api-staging --region "$REGION" \
-  --update-env-vars='^@^CORS_ALLOWED_ORIGINS=https://staging.brewdeck.com.mx,https://brewdeck-staging.vercel.app@BREWDECK_MAIL_FRONTEND_BASE_URL=https://staging.brewdeck.com.mx'
+  --update-env-vars='^@^CORS_ALLOWED_ORIGINS=https://staging.brewdeck.com.mx@BREWDECK_MAIL_FRONTEND_BASE_URL=https://staging.brewdeck.com.mx'
 ```
 
 Mirror both values in `~/brewdeck-staging/api.env.yaml`. From now on, email links point to
@@ -1035,8 +1039,8 @@ gcloud iam service-accounts add-iam-policy-binding \
 Done on 2026-12-08. The service settings (account, size, scaling, public access) come from 15.1;
 the workflow only ships new images.
 
-TODO: once the workflow has deployed a release, turn off the Vercel project, remove its URL from
-`CORS_ALLOWED_ORIGINS`, and drop Vercel from the privacy notice's processors (ADR-024).
+Vercel retired on 2026-12-08: its URL left `CORS_ALLOWED_ORIGINS` and the privacy notice's
+processors, and the owner deleted the Vercel project (`brewdeck-staging`) and its GitHub app.
 
 ## Next
 

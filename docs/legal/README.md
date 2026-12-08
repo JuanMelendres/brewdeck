@@ -50,10 +50,14 @@ per environment only after the lawyer approves the texts and the pending markers
 
 | Processor | Service | Data | Region |
 |---|---|---|---|
-| Google Cloud | Cloud Run (API), Cloud Logging, Secret Manager | All API traffic; request logs (IP, user agent) | us-central1 |
+| Google Cloud | Cloud Run (web and API), Cloud Logging, Secret Manager | All web and API traffic; request logs (IP, user agent) | us-central1 |
 | Neon (on AWS) | PostgreSQL | All stored data | AWS us-east-2 |
-| Vercel | Web hosting, Next.js proxy | Web traffic, cookies in transit | US |
 | Google (Gmail SMTP) | Account emails (staging) | Recipient email, message content | US |
+
+Vercel was removed on 2026-12-08: the web moved to Cloud Run ([ADR-024](../decisions/ADR-024-web-on-cloud-run-and-domain.md)).
+Cloudflare only serves DNS for `brewdeck.com.mx` (records are DNS only, so no web traffic passes
+through it) and is not a processor. **Turning on the Cloudflare proxy (orange cloud) makes it
+one:** add it here and to the notice in the same change.
 
 Production may change these (PROD-02 hosting, PROD-03 email provider). Update this table and the
 notice in the same PR as the change.
