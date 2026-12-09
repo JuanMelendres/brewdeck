@@ -58,6 +58,7 @@ encargadas, artículo 2 de la LFPDPPP), no para fines propios:
 | Google Cloud (Google LLC) | Sitio web, servidor de la aplicación y registros técnicos | Estados Unidos |
 | Neon (Neon, Inc., sobre Amazon Web Services) | Base de datos | Estados Unidos |
 | Google (Gmail) | Envío de correos de la cuenta | Estados Unidos |
+| Cloudflare (Cloudflare, Inc.) | Verificación contra bots (Turnstile) al crear tu cuenta, iniciar sesión y restablecer tu contraseña: recibe tu dirección IP y datos técnicos de tu navegador | Estados Unidos |
 
 Tus datos se almacenan fuera de México. No transferimos tus datos a terceros para sus propias
 finalidades, salvo cuando lo ordene una autoridad competente conforme a la ley.
@@ -72,7 +73,9 @@ Solo usamos lo necesario para que el servicio funcione y para recordar tus prefe
 | `brewdeck-locale` | Cookie | Recordar tu idioma |
 | Tema | Almacenamiento local | Recordar el tema claro u oscuro |
 
-**No usamos cookies de análisis, publicidad ni rastreo de terceros.**
+**No usamos cookies de análisis, publicidad ni rastreo de terceros.** La verificación contra bots de
+Cloudflare (sección 5) se carga en un recuadro de Cloudflare solo en las páginas de crear cuenta,
+iniciar sesión y restablecer contraseña; no guarda cookies en BrewDeck.
 
 ## 7. Conservación de los datos
 
