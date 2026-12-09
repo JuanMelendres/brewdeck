@@ -50,10 +50,16 @@ per environment only after the lawyer approves the texts and the pending markers
 
 | Processor | Service | Data | Region |
 |---|---|---|---|
-| Google Cloud | Cloud Run (API), Cloud Logging, Secret Manager | All API traffic; request logs (IP, user agent) | us-central1 |
+| Google Cloud | Cloud Run (web and API), Cloud Logging, Secret Manager | All web and API traffic; request logs (IP, user agent) | us-central1 |
 | Neon (on AWS) | PostgreSQL | All stored data | AWS us-east-2 |
-| Vercel | Web hosting, Next.js proxy | Web traffic, cookies in transit | US |
 | Google (Gmail SMTP) | Account emails (staging) | Recipient email, message content | US |
+| Cloudflare (Turnstile) | Bot check on register, login and forgot-password ([ADR-025](../decisions/ADR-025-turnstile-bot-protection.md)) | Visitor IP and browser signals, collected by Cloudflare's widget on those pages; the token our API sends to siteverify | US (global network) |
+
+Vercel was removed on 2026-12-08: the web moved to Cloud Run ([ADR-024](../decisions/ADR-024-web-on-cloud-run-and-domain.md)).
+Cloudflare is a processor only through Turnstile, since 2026-12-09 (flag `auth-turnstile`, on in
+dev first). Its DNS for `brewdeck.com.mx` carries no web traffic (records are DNS only). **Turning on
+the Cloudflare proxy (orange cloud) widens its role** to all web traffic: update this row and the
+notice in the same change.
 
 Production may change these (PROD-02 hosting, PROD-03 email provider). Update this table and the
 notice in the same PR as the change.

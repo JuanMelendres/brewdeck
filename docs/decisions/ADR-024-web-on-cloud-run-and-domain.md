@@ -48,10 +48,32 @@ database parts of ADR-017 stay as they are. Evidence: the
     `dev.` when a dev environment exists, the apex and `www.` for production. The API gets no
     hostname of its own (ADR-013).
 - **API settings:** `BREWDECK_MAIL_FRONTEND_BASE_URL` points at the web domain;
-  `CORS_ALLOWED_ORIGINS` lists it (plus the Vercel URL until Vercel is turned off).
+  `CORS_ALLOWED_ORIGINS` lists it.
 - **Fallback:** the OpenNext/Wrangler build (`pnpm cf:build`, `wrangler.jsonc`) stays in the
   repository. If Cloud Run's free tier or cold starts become a problem, the web can move to
   Cloudflare Workers Paid without code changes.
+
+### dev environment (added 2026-12-08)
+
+The owner chose these:
+- **dev follows `develop`.** Every merge that touches the API or the web redeploys it to
+  `dev.brewdeck.com.mx`, Dependabot merges included.
+- **Separate Neon project.** `brewdeck-dev` has its own free quota and no staging data.
+- **AI stays off.** The setting is the same as in staging.
+
+What it reuses, and what it does not:
+- **Shared with staging:** the Google Cloud project, the Artifact Registry repository (separate
+  `-dev` image packages) and the Gmail sender.
+- **Separate:** services, runtime accounts, secrets, the GitHub environment (`dev`, deploy branch
+  `develop`), the deployer account and the **Workload Identity pool** (`github-dev`, which only
+  accepts `refs/heads/develop`).
+  - The pool is separate because staging's deployer trusts any token from its own pool for this
+    repository. A develop provider in that pool would let code merged to `develop`, including
+    automerged dependencies, deploy staging.
+- **Spring profile:** `staging` (the hosted settings), with
+  `BREWDECK_FEATURE_FLAGS_ENVIRONMENT=dev`, so flags read their `dev` rows.
+
+Setup: [staging runbook §16](../development/staging-deployment.md).
 
 ## Consequences
 
@@ -74,8 +96,8 @@ database parts of ADR-017 stay as they are. Evidence: the
     lives only on the owner's machine (`~/brewdeck-staging/cloudflare.env`, mode 600).
   - The `run.app` URLs stay public (backlog PROD-01 still applies).
 - **Follow-ups:**
-  - Turn off the Vercel project, remove its URL from `CORS_ALLOWED_ORIGINS`, and remove Vercel as
-    a processor from the privacy notice and the legal README (LEGAL-01) in the same change.
+  - ~~Turn off the Vercel project, remove its URL from `CORS_ALLOWED_ORIGINS`, and remove Vercel as
+    a processor from the privacy notice and the legal README (LEGAL-01) in the same change.~~ Done 2026-12-08.
   - Decide on Cloudflare caching (proxied record) with a certificate strategy that survives
     renewal.
   - Production environment and the apex domain (PROD-02); a domain-based email sender (PROD-03).

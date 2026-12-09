@@ -12,6 +12,8 @@ import static org.mockito.Mockito.when;
 
 import com.brewdeck.brewdeck_api.auth.User;
 import com.brewdeck.brewdeck_api.auth.UserRepository;
+import com.brewdeck.brewdeck_api.auth.captcha.CaptchaFailedException;
+import com.brewdeck.brewdeck_api.auth.captcha.CaptchaService;
 import com.brewdeck.brewdeck_api.auth.refresh.RefreshTokenService;
 import com.brewdeck.brewdeck_api.common.metrics.BrewdeckMetrics;
 import com.brewdeck.brewdeck_api.common.ratelimit.RateLimitExceededException;
@@ -41,6 +43,7 @@ class PasswordResetServiceTest {
   @Mock private PasswordResetTokenRepository tokenRepository;
   @Mock private UserRepository userRepository;
   @Mock private PasswordResetMailPort mailPort;
+  @Mock private CaptchaService captchaService;
   @Mock private RefreshTokenService refreshTokenService;
 
   private PasswordResetService service;
@@ -55,7 +58,8 @@ class PasswordResetServiceTest {
             encoder,
             mailPort,
             refreshTokenService,
-            new RateLimiter(false, metrics));
+            new RateLimiter(false, metrics),
+            captchaService);
   }
 
   private User user() {
@@ -65,6 +69,20 @@ class PasswordResetServiceTest {
         .passwordHash(new BCryptPasswordEncoder().encode("brew-test-pass-001"))
         .createdAt(Instant.now())
         .build();
+  }
+
+  @Test
+  void requestReset_rejectedByCaptcha_looksNothingUpAndSendsNothing() {
+    // Arrange
+    org.mockito.Mockito.doThrow(new CaptchaFailedException())
+        .when(captchaService)
+        .requireHuman("bad-token");
+
+    // Act / Assert
+    org.assertj.core.api.Assertions.assertThatThrownBy(
+            () -> service.requestReset(new ForgotPasswordRequest("user@example.com", "bad-token")))
+        .isInstanceOf(CaptchaFailedException.class);
+    org.mockito.Mockito.verifyNoInteractions(userRepository, tokenRepository, mailPort);
   }
 
   @Test
@@ -241,7 +259,8 @@ class PasswordResetServiceTest {
             new BCryptPasswordEncoder(),
             mailPort,
             refreshTokenService,
-            limiter);
+            limiter,
+            captchaService);
     ForgotPasswordRequest request = new ForgotPasswordRequest("brewer@example.com");
 
     assertThatThrownBy(() -> limited.requestReset(request))

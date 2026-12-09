@@ -17,6 +17,12 @@ describe('contentSecurityPolicy', () => {
     expect(csp).toContain('upgrade-insecure-requests');
   });
 
+  it('allows only Cloudflare Turnstile as a third-party script and frame', () => {
+    const csp = contentSecurityPolicy({ isDev: false });
+    expect(csp).toContain("script-src 'self' 'unsafe-inline' https://challenges.cloudflare.com");
+    expect(csp).toContain('frame-src https://challenges.cloudflare.com');
+  });
+
   it('allows eval and plain http in development', () => {
     const csp = contentSecurityPolicy({ isDev: true });
     expect(csp).toContain("script-src 'self' 'unsafe-inline' 'unsafe-eval'");

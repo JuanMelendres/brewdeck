@@ -197,6 +197,11 @@
     "verifyBanner": {
       "notVerified": "Tu correo no está verificado. Busca el enlace de verificación en tu bandeja de entrada.",
       "resend": "Reenviar enlace"
+    },
+    "captcha": {
+      "loadFailed": "No se pudo cargar la verificación de seguridad. Desactiva los bloqueadores de contenido para este sitio o prueba con otro navegador.",
+      "failed": "La verificación de seguridad falló o expiró. Complétala de nuevo y vuelve a enviar.",
+      "unavailable": "La verificación de seguridad no está disponible en este momento. Inténtalo de nuevo en unos minutos."
     }
   },
   "common": {

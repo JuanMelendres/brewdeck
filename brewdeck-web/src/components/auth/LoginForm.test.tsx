@@ -1,9 +1,10 @@
-import { screen, waitFor } from '@testing-library/react';
+import { act, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { LoginForm } from './LoginForm';
 import { ApiError } from '@/lib/api/client';
 import { renderWithTheme } from '@/test/renderWithTheme';
+import { installTurnstileStub } from '@/test/turnstileStub';
 
 const pushMock = vi.fn();
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: pushMock, replace: vi.fn() }) }));
@@ -11,8 +12,63 @@ vi.mock('next/navigation', () => ({ useRouter: () => ({ push: pushMock, replace:
 const loginMock = vi.fn();
 vi.mock('@/lib/auth/AuthProvider', () => ({ useAuth: () => ({ login: loginMock }) }));
 
+let captchaConfig = { isLoading: false, enabled: false, siteKey: null as string | null };
+vi.mock('@/hooks/useCaptchaConfig', () => ({ useCaptchaConfig: () => captchaConfig }));
+
 describe('LoginForm', () => {
-  afterEach(() => vi.clearAllMocks());
+  afterEach(() => {
+    vi.clearAllMocks();
+    captchaConfig = { isLoading: false, enabled: false, siteKey: null };
+    delete window.turnstile;
+  });
+
+  it('waits for the Turnstile challenge, then sends its token', async () => {
+    // Arrange
+    captchaConfig = { isLoading: false, enabled: true, siteKey: 'site-key' };
+    const stub = installTurnstileStub();
+    loginMock.mockResolvedValue(undefined);
+    renderWithTheme(<LoginForm />);
+    await userEvent.type(screen.getByLabelText(/^email$/i), 'brewer@example.com');
+    await userEvent.type(screen.getByLabelText(/^password$/i, { selector: 'input' }), 'brew-test-pass-001');
+    const submit = screen.getByRole('button', { name: /log in/i });
+    expect(submit).toBeDisabled();
+
+    // Act
+    await waitFor(() => expect(stub.api.render).toHaveBeenCalled());
+    act(() => stub.solve('token-1'));
+    await userEvent.click(submit);
+
+    // Assert
+    await waitFor(() =>
+      expect(loginMock).toHaveBeenCalledWith({
+        email: 'brewer@example.com',
+        password: 'brew-test-pass-001',
+        captchaToken: 'token-1',
+      }),
+    );
+  });
+
+  it('explains a rejected Turnstile token and asks for a new challenge', async () => {
+    // Arrange
+    captchaConfig = { isLoading: false, enabled: true, siteKey: 'site-key' };
+    const stub = installTurnstileStub();
+    loginMock.mockRejectedValue(
+      new ApiError(400, 'The security check failed', undefined, undefined, 'CAPTCHA_FAILED'),
+    );
+    renderWithTheme(<LoginForm />);
+    await waitFor(() => expect(stub.api.render).toHaveBeenCalled());
+    act(() => stub.solve('token-1'));
+    await userEvent.type(screen.getByLabelText(/^email$/i), 'brewer@example.com');
+    await userEvent.type(screen.getByLabelText(/^password$/i, { selector: 'input' }), 'brew-test-pass-001');
+
+    // Act
+    await userEvent.click(screen.getByRole('button', { name: /log in/i }));
+
+    // Assert
+    expect(await screen.findByText(/security check failed or expired/i)).toBeInTheDocument();
+    expect(stub.api.reset).toHaveBeenCalledWith('widget-1');
+    expect(screen.getByRole('button', { name: /log in/i })).toBeDisabled();
+  });
 
   it('validates required fields', async () => {
     renderWithTheme(<LoginForm />);

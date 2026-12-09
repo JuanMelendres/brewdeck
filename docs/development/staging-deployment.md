@@ -6,7 +6,7 @@ are in [ADR-017](../decisions/ADR-017-staging-hosting.md) and the
 
 | Part | Service | Free limit (checked 2026-10-15) |
 |---|---|---|
-| Web (Next.js) | Vercel Hobby, being replaced by Cloud Run at `staging.brewdeck.com.mx` (section 15) | Personal, non-commercial use; stops at its limits instead of billing |
+| Web (Next.js) | Google Cloud Run at `staging.brewdeck.com.mx` (section 15; Vercel retired 2026-12-08) | Shares the Cloud Run free tier with the API |
 | API (Spring Boot) | Google Cloud Run, `us-central1` | 180,000 vCPU-s, 360,000 GiB-s and 2 M requests per month |
 | Database | Neon Free, AWS `us-east-2` | 100 CU-hours per month, 1 GB storage, scales to zero after 5 min |
 | Email | Gmail with an app password | About 500 emails per day |
@@ -30,7 +30,8 @@ note (a password manager is best). **Do not commit them.**
 You need:
 
 - A Google account for Google Cloud and a card for its billing account.
-- A GitHub login for Neon and Vercel.
+- A GitHub login for Neon.
+- A Cloudflare account with the `brewdeck.com.mx` zone (section 15).
 - A separate Gmail account for sending mail (step 2).
 - On your Mac:
   - **Google Cloud CLI:** `brew install --cask google-cloud-sdk`, then `gcloud init`.
@@ -306,9 +307,9 @@ cat > ~/brewdeck-staging/api.env.yaml <<'EOF'
 SPRING_PROFILES_ACTIVE: "staging"
 DB_URL: "jdbc:postgresql://<NEON_HOST>/brewdeck?sslmode=require"
 DB_USER: "<NEON_USER>"
-# Replaced with the real Vercel URL in step 6.4.
-CORS_ALLOWED_ORIGINS: "https://brewdeck-staging.vercel.app"
-BREWDECK_MAIL_FRONTEND_BASE_URL: "https://brewdeck-staging.vercel.app"
+# The public web URL (section 15).
+CORS_ALLOWED_ORIGINS: "https://staging.brewdeck.com.mx"
+BREWDECK_MAIL_FRONTEND_BASE_URL: "https://staging.brewdeck.com.mx"
 BREWDECK_MAIL_ENABLED: "true"
 # Keep the angle brackets: the value is "Name <address>". Without them every email fails.
 BREWDECK_MAIL_FROM: "BrewDeck <you.staging@gmail.com>"
@@ -345,7 +346,7 @@ gcloud run deploy brewdeck-api-staging \
 
 What the settings mean:
 
-- `--allow-unauthenticated` is needed because Vercel calls the API like any browser would. The app
+- `--allow-unauthenticated` is needed because the web's Next server calls the API like any browser would. The app
   still requires a JWT for every `/api/**` route except the public ones.
 - `--min-instances=0` with the default request-based billing means idle time costs nothing.
 - `--max-instances=1` is the cost cap. It also keeps the in-memory rate limits and caches on a
@@ -391,7 +392,10 @@ If it fails:
 
 **Save:** `API_URL` (`https://brewdeck-api-staging-….run.app`).
 
-## 6. Web on Vercel
+## 6. Web on Vercel (retired)
+
+> **Retired on 2026-12-08.** The web runs on Cloud Run (section 15, [ADR-024](../decisions/ADR-024-web-on-cloud-run-and-domain.md)):
+> Vercel Hobby does not allow commercial use. Kept for history; do not follow it.
 
 ### 6.1 Import the project
 
@@ -501,7 +505,7 @@ Once step 12 is set up, releases deploy by themselves; use this section as the f
 Staging follows `master`.
 
 1. Merge the release PR `develop → master`.
-2. **Web:** Vercel deploys `master` by itself, so nothing to do.
+2. **Web:** build and deploy as in step 15.1 (`deploy-web-staging.yml` does this on every release).
 3. **API:** build and deploy the new commit.
 
    ```bash
@@ -531,7 +535,8 @@ Staging follows `master`.
   ```
 
   The next `gcloud run deploy` sends traffic to the newest revision again.
-- **Web:** Vercel **Deployments → … → Instant Rollback** on an earlier production deployment.
+- **Web:** same as the API, with `brewdeck-web-staging`:
+  `gcloud run services update-traffic brewdeck-web-staging --to-revisions=<REVISION>=100`.
 - **Database:** Flyway only moves forward. If a release needs the old schema back, use Neon
   **Restore** (6-hour window on Free) to a point before the deploy, then roll back the API.
 - **Not backward compatible: V31** (temperatures `INTEGER` → `NUMERIC(4,1)`, DATA-01). API
@@ -550,7 +555,6 @@ Check monthly, or when a budget email arrives:
   - **Artifact Registry:** at most 2 images.
   - **Cloud Run → Jobs → brewdeck-retention-staging:** one execution a day, all succeeded (step 13).
 - **Neon:** **Billing / Usage**. Watch CU-hours (limit 100), storage and egress.
-- **Vercel:** **Usage**. Watch Active CPU (4 h), requests and data transfer.
 
 ## 11. Tear down
 
@@ -562,6 +566,8 @@ When staging is no longer needed:
    gcloud scheduler jobs delete brewdeck-retention-daily --location="$REGION"
    gcloud run jobs delete brewdeck-retention-staging --region="$REGION"
    gcloud run services delete brewdeck-api-staging
+   gcloud run domain-mappings delete --domain=staging.brewdeck.com.mx --region="$REGION"  # needs gcloud beta, or the REST API (15.2)
+   gcloud run services delete brewdeck-web-staging
    gcloud artifacts repositories delete brewdeck --location="$REGION"
    gcloud secrets delete brewdeck-jwt-secret
    gcloud secrets delete brewdeck-db-password
@@ -570,8 +576,8 @@ When staging is no longer needed:
    ```
 
 2. Neon: **Project settings → Delete project**.
-3. Vercel: **Settings → Advanced → Delete Project**. Then remove the Vercel GitHub app
-   (GitHub → Settings → Applications).
+3. Cloudflare: delete the `staging` CNAME (and the `google-site-verification` TXT if the domain is
+   no longer used with Google).
 4. Gmail: revoke the app password at https://myaccount.google.com/apppasswords.
 
 ## Security notes
@@ -594,17 +600,17 @@ When staging is no longer needed:
   - Staging is `noindex`: `robots.txt` disallows everything, pages carry the meta tag and every
     response carries an `X-Robots-Tag` header, unless `ALLOW_INDEXING=true`. Polite crawlers
     (Google, Bing) obey this.
-  - For the rest, use Vercel's free firewall (**Project → Firewall**). Set **AI Bots** to *Deny*.
-    Set **Bot Protection** to *Log* first, check that it does not flag the app's own `/api/*`
-    calls, then switch it to *Challenge*. **Attack Challenge Mode** is the panic button.
-  - The `run.app` URL bypasses Vercel's firewall. Restricting it to the Next proxy (a shared-secret
-    header) is planned for production.
+  - There is no bot firewall since Vercel was retired. Cloudflare's free bot protection needs the
+    proxied (orange cloud) record, which is a pending decision (ADR-024) and makes Cloudflare a
+    processor (docs/legal/README.md).
+  - Both `run.app` URLs are public and reachable directly. Restricting the API's to the Next proxy
+    (a shared-secret header) is planned for production (PROD-01).
 
 ## 12. Automated API deploys (GitHub Actions)
 
 `.github/workflows/deploy-api-staging.yml` deploys the API every time `master` changes under
-`brewdeck-api/`, which means every release that touches the API. The web needs nothing new: Vercel
-already deploys `master` (step 6.2).
+`brewdeck-api/`, which means every release that touches the API. The web deploys with its own workflow
+(step 15.4).
 
 ### 12.1 How it works
 
@@ -943,7 +949,7 @@ To turn it off: `gcloud run services update brewdeck-api-staging --region="$REGI
 The owner will charge for BrewDeck, and Vercel Hobby is non-commercial, so the web also runs on
 Cloud Run (free tier, commercial use allowed). Measurements and alternatives are in the
 [Cloudflare, Amplify and Cloud Run hosting spike](../product/spikes/cloudflare-amplify-hosting-spike.md).
-Vercel keeps running until it is turned off; the API accepts both origins meanwhile.
+Vercel was retired on 2026-12-08, after the first workflow deploy (release #402).
 
 | Part | Value |
 |---|---|
@@ -1004,11 +1010,9 @@ Cloudflare proxy can break that. Caching through Cloudflare is a separate, later
 
 ### 15.3 Point the API at the new web URL
 
-Same as step 6.4, keeping the Vercel origin while it still runs:
-
 ```bash
 gcloud run services update brewdeck-api-staging --region "$REGION" \
-  --update-env-vars='^@^CORS_ALLOWED_ORIGINS=https://staging.brewdeck.com.mx,https://brewdeck-staging.vercel.app@BREWDECK_MAIL_FRONTEND_BASE_URL=https://staging.brewdeck.com.mx'
+  --update-env-vars='^@^CORS_ALLOWED_ORIGINS=https://staging.brewdeck.com.mx@BREWDECK_MAIL_FRONTEND_BASE_URL=https://staging.brewdeck.com.mx'
 ```
 
 Mirror both values in `~/brewdeck-staging/api.env.yaml`. From now on, email links point to
@@ -1035,8 +1039,147 @@ gcloud iam service-accounts add-iam-policy-binding \
 Done on 2026-12-08. The service settings (account, size, scaling, public access) come from 15.1;
 the workflow only ships new images.
 
-TODO: once the workflow has deployed a release, turn off the Vercel project, remove its URL from
-`CORS_ALLOWED_ORIGINS`, and drop Vercel from the privacy notice's processors (ADR-024).
+Vercel retired on 2026-12-08: its URL left `CORS_ALLOWED_ORIGINS` and the privacy notice's
+processors, and the owner deleted the Vercel project (`brewdeck-staging`) and its GitHub app.
+
+## 16. dev environment at `dev.brewdeck.com.mx` (2026-12-08)
+
+`dev` follows **`develop`**: every merge that touches the API or the web redeploys it, Dependabot
+merges included. Staging stays on `master` releases and is the UAT environment
+([ADR-024](../decisions/ADR-024-web-on-cloud-run-and-domain.md)). Same Google Cloud project as
+staging; everything else is separate.
+
+| Part | dev | Staging (for comparison) |
+|---|---|---|
+| Web | `brewdeck-web-dev`, runtime `brewdeck-web-dev-runtime` (no roles) | `brewdeck-web-staging` |
+| API | `brewdeck-api-dev`, runtime `brewdeck-api-dev-runtime` | `brewdeck-api-staging` |
+| Database | Neon project **`brewdeck-dev`** (Postgres 16, own free quota; 0.25 CU min/max; direct endpoint) | Neon `brewdeck-staging` |
+| Secrets | `brewdeck-dev-jwt-secret`, `brewdeck-dev-db-password`; shares `brewdeck-mail-password` | `brewdeck-jwt-secret`, `brewdeck-db-password` |
+| Images | packages `brewdeck-api-dev`, `brewdeck-web-dev` (the keep-latest-2 cleanup counts per package, so dev deploys never evict staging's images) | `brewdeck-api`, `brewdeck-web` |
+| Deploys | `deploy-api-dev.yml`, `deploy-web-dev.yml` on pushes to `develop` | `deploy-*-staging.yml` on `master` |
+| GitHub | environment `dev` (deployment branch: `develop`) | environment `staging` (`master`) |
+| Identity | pool **`github-dev`** (provider condition: this repo and `refs/heads/develop`), deployer `brewdeck-dev-deployer` | pool `github`, `brewdeck-deployer` |
+| Retention job | none (dev data is disposable) | `brewdeck-retention-staging` |
+
+**Why a separate Workload Identity pool:** the staging deployer trusts every token from its pool
+whose repository matches. A develop provider in the same pool would let a `develop` workflow, which
+runs Dependabot's automerged code, impersonate the staging deployer. The `github-dev` pool only
+issues develop tokens, and only the dev deployer trusts it.
+
+**What the dev deployer may do:** `artifactregistry.writer` on the `brewdeck` repository,
+`run.developer` on the two dev services only (granted per service, not per project), and act as
+the two dev runtime accounts. It cannot touch staging services.
+
+**Spring profile:** dev runs the `staging` profile (same hosted settings: required secrets, Hikari
+for Neon, Swagger off) with `BREWDECK_FEATURE_FLAGS_ENVIRONMENT=dev`, so feature flags resolve to
+their `dev` rows (`EnvironmentResolver`'s override). The AI assistant stays off: `AI_ENABLED` is
+unset (false), and the `dev` row of `brew-recipe-ai-assistant`, seeded on by V13, was turned off
+in the dev database so the UI does not offer it.
+
+### 16.1 One-time setup (done 2026-12-08)
+
+```bash
+source ~/brewdeck-staging/env.sh; P=$GCP_PROJECT
+PN=$(gcloud projects describe $P --format='value(projectNumber)')
+gcloud iam service-accounts create brewdeck-api-dev-runtime --display-name "BrewDeck API dev runtime"
+gcloud iam service-accounts create brewdeck-web-dev-runtime --display-name "BrewDeck web dev runtime (no roles)"
+gcloud iam service-accounts create brewdeck-dev-deployer --display-name "BrewDeck dev deployer (GitHub Actions, develop)"
+
+openssl rand -base64 48 | tr -d '\n' | gcloud secrets create brewdeck-dev-jwt-secret --data-file=-
+# brewdeck-dev-db-password: from the clipboard, never echoed (see the owner's script).
+for s in brewdeck-dev-jwt-secret brewdeck-dev-db-password brewdeck-mail-password; do
+  gcloud secrets add-iam-policy-binding $s --role=roles/secretmanager.secretAccessor \
+    --member="serviceAccount:brewdeck-api-dev-runtime@$P.iam.gserviceaccount.com"
+done
+
+gcloud iam workload-identity-pools create github-dev --location=global --display-name="GitHub Actions (develop)"
+gcloud iam workload-identity-pools providers create-oidc brewdeck --workload-identity-pool=github-dev \
+  --location=global --issuer-uri="https://token.actions.githubusercontent.com" \
+  --attribute-mapping="google.subject=assertion.sub,attribute.repository_id=assertion.repository_id,attribute.ref=assertion.ref" \
+  --attribute-condition="assertion.repository_id=='1226185460' && assertion.ref=='refs/heads/develop'"
+DEP=brewdeck-dev-deployer@$P.iam.gserviceaccount.com
+gcloud iam service-accounts add-iam-policy-binding $DEP --role=roles/iam.workloadIdentityUser \
+  --member="principalSet://iam.googleapis.com/projects/$PN/locations/global/workloadIdentityPools/github-dev/attribute.repository_id/1226185460"
+gcloud artifacts repositories add-iam-policy-binding brewdeck --location=$REGION \
+  --member="serviceAccount:$DEP" --role=roles/artifactregistry.writer
+for r in brewdeck-api-dev-runtime brewdeck-web-dev-runtime; do
+  gcloud iam service-accounts add-iam-policy-binding $r@$P.iam.gserviceaccount.com \
+    --member="serviceAccount:$DEP" --role=roles/iam.serviceAccountUser
+done
+```
+
+GitHub environment `dev`: deployment branch `develop`; variables `GCP_PROJECT_ID`, `GCP_REGION`,
+`GCP_DEPLOY_SERVICE_ACCOUNT` (`brewdeck-dev-deployer@…`) and `GCP_WORKLOAD_IDENTITY_PROVIDER`
+(`projects/<number>/locations/global/workloadIdentityPools/github-dev/providers/brewdeck`).
+
+### 16.2 First deploy of the services (by hand)
+
+The workflows only ship new images, so the services are created once, with an initial image
+pushed to the dev packages (`docker tag` + `docker push`):
+
+```bash
+gcloud run deploy brewdeck-api-dev --image "$REGION-docker.pkg.dev/$P/brewdeck/brewdeck-api-dev:<sha>" \
+  --service-account brewdeck-api-dev-runtime@$P.iam.gserviceaccount.com --allow-unauthenticated \
+  --cpu 1 --memory 1Gi --cpu-boost --min-instances 0 --max-instances 1 \
+  --env-vars-file ~/brewdeck-staging/api-dev.env.yaml \
+  --set-secrets=DB_PASSWORD=brewdeck-dev-db-password:latest,BREWDECK_JWT_SECRET=brewdeck-dev-jwt-secret:latest,SPRING_MAIL_PASSWORD=brewdeck-mail-password:latest \
+  --labels app=brewdeck,env=dev
+
+gcloud run deploy brewdeck-web-dev --image "$REGION-docker.pkg.dev/$P/brewdeck/brewdeck-web-dev:<sha>" \
+  --service-account brewdeck-web-dev-runtime@$P.iam.gserviceaccount.com --allow-unauthenticated \
+  --port 8080 --cpu 1 --memory 512Mi --cpu-boost --min-instances 0 --max-instances 1 --labels app=brewdeck,env=dev
+
+for s in brewdeck-api-dev brewdeck-web-dev; do
+  gcloud run services add-iam-policy-binding $s --region $REGION \
+    --member="serviceAccount:$DEP" --role=roles/run.developer
+done
+```
+
+`~/brewdeck-staging/api-dev.env.yaml` (outside the repository) is a copy of `api.env.yaml` with
+`DB_URL`/`DB_USER` for the Neon dev project (direct host, no `-pooler`), both URLs set to
+`https://dev.brewdeck.com.mx`, and `BREWDECK_FEATURE_FLAGS_ENVIRONMENT: "dev"`. Keep
+`BREWDECK_MAIL_FROM` as `Name <address>` with the angle brackets: without them the API refuses to
+start (`not a valid sender address`).
+
+After the first start (Flyway applies every migration), turn the AI flag off for `dev`:
+
+```bash
+PGPASSWORD=$(gcloud secrets versions access latest --secret brewdeck-dev-db-password) \
+  psql "host=<NEON_DEV_HOST> dbname=brewdeck user=<NEON_DEV_USER> sslmode=require" \
+  -c "update feature_flags set enabled=false where feature_key='brew-recipe-ai-assistant' and environment='dev'"
+```
+
+### 16.3 Domain
+
+Same as 15.2 with `dev.brewdeck.com.mx` → `brewdeck-web-dev` (domain mapping through the REST API,
+then `CNAME dev → ghs.googlehosted.com`, DNS only).
+
+## 17. Turnstile keys (ADR-025)
+
+One Cloudflare Turnstile widget (`brewdeck`, Managed mode) covers both hostnames,
+`dev.brewdeck.com.mx` and `staging.brewdeck.com.mx`. The site key is public. The secret key is in
+Secret Manager as `brewdeck-turnstile-secret`, saved from the clipboard and never typed or printed.
+
+```bash
+for sa in brewdeck-api-dev-runtime brewdeck-api-runtime; do
+  gcloud secrets add-iam-policy-binding brewdeck-turnstile-secret \
+    --member="serviceAccount:$sa@$GCP_PROJECT.iam.gserviceaccount.com" \
+    --role=roles/secretmanager.secretAccessor
+done
+# dev; staging is the same with brewdeck-api-staging and staging.brewdeck.com.mx
+gcloud run services update brewdeck-api-dev --region "$REGION" \
+  --update-env-vars=TURNSTILE_SITE_KEY=<SITE_KEY>,TURNSTILE_ALLOWED_HOSTNAMES=dev.brewdeck.com.mx \
+  --update-secrets=TURNSTILE_SECRET_KEY=brewdeck-turnstile-secret:latest
+```
+
+Keep `TURNSTILE_SITE_KEY` and `TURNSTILE_ALLOWED_HOSTNAMES` in `api.env.yaml` / `api-dev.env.yaml`
+too, so a full redeploy from those files keeps them. The deploy workflows only change the image.
+
+The keys do nothing until the `auth-turnstile` flag is on for that environment (same `psql` pattern
+as 16.2, `set enabled=true where feature_key='auth-turnstile' and environment='dev'`; the cache
+refreshes within 45 s). Check with `curl https://dev.brewdeck.com.mx/api/auth/captcha` (expects
+`"enabled":true`). If Cloudflare is down while the flag is on, register, login and forgot-password
+answer 503 `CAPTCHA_UNAVAILABLE`; turning the flag off is the escape hatch.
 
 ## Next
 

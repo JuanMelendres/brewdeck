@@ -1,5 +1,6 @@
 package com.brewdeck.brewdeck_api.auth;
 
+import com.brewdeck.brewdeck_api.auth.captcha.CaptchaService;
 import com.brewdeck.brewdeck_api.auth.refresh.InvalidRefreshTokenException;
 import com.brewdeck.brewdeck_api.auth.refresh.RefreshTokenService;
 import com.brewdeck.brewdeck_api.auth.verification.EmailVerificationService;
@@ -34,6 +35,7 @@ public class AuthService {
   private final RateLimiter rateLimiter;
   private final FeatureFlagService featureFlagService;
   private final BrewdeckMetrics metrics;
+  private final CaptchaService captchaService;
 
   /**
    * A real hash of a random password with the same encoder (and cost) as stored hashes. Login
@@ -50,7 +52,8 @@ public class AuthService {
       RefreshTokenService refreshTokenService,
       RateLimiter rateLimiter,
       FeatureFlagService featureFlagService,
-      BrewdeckMetrics metrics) {
+      BrewdeckMetrics metrics,
+      CaptchaService captchaService) {
     this.userRepository = userRepository;
     this.jwtService = jwtService;
     this.passwordEncoder = passwordEncoder;
@@ -59,6 +62,7 @@ public class AuthService {
     this.rateLimiter = rateLimiter;
     this.featureFlagService = featureFlagService;
     this.metrics = metrics;
+    this.captchaService = captchaService;
     this.dummyPasswordHash = passwordEncoder.encode(SecureTokens.newToken());
   }
 
@@ -70,6 +74,8 @@ public class AuthService {
    */
   @Transactional
   public void register(RegisterRequest request) {
+    // First, so a bot without a valid token cannot spend this email's rate-limit budget (ADR-025).
+    captchaService.requireHuman(request.captchaToken());
     rateLimiter.requireAllowed(RateLimitRule.REGISTER_EMAIL, request.email());
     // Checked before the lookup, so new and existing emails get the same answer (LEGAL-01).
     boolean acceptedCurrentTerms =
@@ -111,6 +117,8 @@ public class AuthService {
 
   @Transactional
   public AuthSession login(LoginRequest request) {
+    // First, so a bot without a valid token cannot lock an account out by tripping its limit.
+    captchaService.requireHuman(request.captchaToken());
     // Per-account limit, checked before the password: rotating IPs does not help an attacker.
     rateLimiter.requireAllowed(RateLimitRule.LOGIN_EMAIL, request.email());
     Optional<User> maybeUser = userRepository.findByEmail(request.email());

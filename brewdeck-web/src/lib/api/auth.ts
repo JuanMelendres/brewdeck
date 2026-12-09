@@ -10,6 +10,8 @@ export function register(body: {
   password: string;
   /** The terms version shown at sign-up, while the legal texts are published (LEGAL-01). */
   acceptedTermsVersion?: string;
+  /** Cloudflare Turnstile token, while the API requires one (ADR-025). */
+  captchaToken?: string;
 }): Promise<{ message: string }> {
   return apiFetch<{ message: string }>('/api/auth/register', {
     method: 'POST',
@@ -17,7 +19,11 @@ export function register(body: {
   });
 }
 
-export function login(body: { email: string; password: string }): Promise<AuthResponse> {
+export function login(body: {
+  email: string;
+  password: string;
+  captchaToken?: string;
+}): Promise<AuthResponse> {
   return apiFetch<AuthResponse>('/api/auth/login', {
     method: 'POST',
     body: JSON.stringify(body),
@@ -63,7 +69,10 @@ export function changePassword(body: {
   });
 }
 
-export function forgotPassword(body: { email: string }): Promise<{ message: string }> {
+export function forgotPassword(body: {
+  email: string;
+  captchaToken?: string;
+}): Promise<{ message: string }> {
   return apiFetch<{ message: string }>('/api/auth/forgot-password', {
     method: 'POST',
     body: JSON.stringify(body),

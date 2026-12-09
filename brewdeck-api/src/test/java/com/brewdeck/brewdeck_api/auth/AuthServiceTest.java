@@ -8,6 +8,8 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.brewdeck.brewdeck_api.auth.captcha.CaptchaFailedException;
+import com.brewdeck.brewdeck_api.auth.captcha.CaptchaService;
 import com.brewdeck.brewdeck_api.auth.refresh.RefreshTokenService;
 import com.brewdeck.brewdeck_api.common.config.PasswordEncoderConfig;
 import com.brewdeck.brewdeck_api.common.metrics.BrewdeckMetrics;
@@ -48,6 +50,7 @@ class AuthServiceTest {
       emailVerificationService;
 
   @Mock private RefreshTokenService refreshTokenService;
+  @Mock private CaptchaService captchaService;
 
   private AuthService authService;
 
@@ -63,7 +66,8 @@ class AuthServiceTest {
             refreshTokenService,
             new RateLimiter(false, metrics),
             featureFlagService,
-            metrics);
+            metrics,
+            captchaService);
   }
 
   private User stored(String email, String rawPassword) {
@@ -108,6 +112,61 @@ class AuthServiceTest {
   }
 
   @Test
+  void register_rejectedByCaptcha_beforeTheRateLimitOrAnyLookup() {
+    // Arrange
+    RateLimiter limiter = org.mockito.Mockito.mock(RateLimiter.class);
+    org.mockito.Mockito.doThrow(new CaptchaFailedException())
+        .when(captchaService)
+        .requireHuman("bad-token");
+    AuthService guarded =
+        new AuthService(
+            userRepository,
+            jwtService,
+            new BCryptPasswordEncoder(),
+            emailVerificationService,
+            refreshTokenService,
+            limiter,
+            featureFlagService,
+            metrics,
+            captchaService);
+
+    // Act / Assert
+    assertThatThrownBy(
+            () ->
+                guarded.register(
+                    new RegisterRequest(
+                        "bot@example.com", "brew-test-pass-001", null, "bad-token")))
+        .isInstanceOf(CaptchaFailedException.class);
+    org.mockito.Mockito.verifyNoInteractions(limiter, userRepository, emailVerificationService);
+  }
+
+  @Test
+  void login_rejectedByCaptcha_beforeTheRateLimitOrPasswordCheck() {
+    // Arrange
+    RateLimiter limiter = org.mockito.Mockito.mock(RateLimiter.class);
+    org.mockito.Mockito.doThrow(new CaptchaFailedException())
+        .when(captchaService)
+        .requireHuman(null);
+    AuthService guarded =
+        new AuthService(
+            userRepository,
+            jwtService,
+            new BCryptPasswordEncoder(),
+            emailVerificationService,
+            refreshTokenService,
+            limiter,
+            featureFlagService,
+            metrics,
+            captchaService);
+
+    // Act / Assert
+    assertThatThrownBy(
+            () -> guarded.login(new LoginRequest("user@example.com", "brew-test-pass-001")))
+        .isInstanceOf(CaptchaFailedException.class);
+    org.mockito.Mockito.verifyNoInteractions(limiter, userRepository, refreshTokenService);
+  }
+
+  @Test
   void register_appliesThePerEmailLimit_beforeLookingTheAccountUp() {
     RateLimiter limiter = org.mockito.Mockito.mock(RateLimiter.class);
     org.mockito.Mockito.doThrow(new RateLimitExceededException(Duration.ofMinutes(30)))
@@ -122,7 +181,8 @@ class AuthServiceTest {
             refreshTokenService,
             limiter,
             featureFlagService,
-            metrics);
+            metrics,
+            captchaService);
 
     assertThatThrownBy(
             () -> limited.register(new RegisterRequest("flood@example.com", "brew-test-pass-001")))
@@ -186,7 +246,8 @@ class AuthServiceTest {
             refreshTokenService,
             new RateLimiter(false, metrics),
             featureFlagService,
-            metrics);
+            metrics,
+            captchaService);
 
     withArgon2.login(new LoginRequest("brewer@example.com", "brew-test-pass-001"));
 
@@ -374,7 +435,8 @@ class AuthServiceTest {
             refreshTokenService,
             limiter,
             featureFlagService,
-            metrics);
+            metrics,
+            captchaService);
     LoginRequest request = new LoginRequest("brewer@example.com", "brew-test-pass-001");
 
     assertThatThrownBy(() -> limited.login(request)).isInstanceOf(RateLimitExceededException.class);
@@ -393,7 +455,8 @@ class AuthServiceTest {
             refreshTokenService,
             new RateLimiter(false, metrics),
             featureFlagService,
-            metrics);
+            metrics,
+            captchaService);
     when(userRepository.findByEmail("ghost@example.com")).thenReturn(Optional.empty());
     LoginRequest request = new LoginRequest("ghost@example.com", "brew-test-pass-001");
 

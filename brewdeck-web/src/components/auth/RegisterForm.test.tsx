@@ -1,9 +1,10 @@
-import { screen, waitFor } from '@testing-library/react';
+import { act, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { RegisterForm } from './RegisterForm';
 import { renderWithTheme } from '@/test/renderWithTheme';
 import { ApiError } from '@/lib/api/client';
+import { installTurnstileStub } from '@/test/turnstileStub';
 
 const registerMock = vi.fn();
 vi.mock('@/lib/api/auth', () => ({ register: (body: unknown) => registerMock(body) }));
@@ -18,10 +19,38 @@ async function fillForm(password: string, confirmPassword: string) {
   await userEvent.click(screen.getByRole('button', { name: /create account/i }));
 }
 
+let captchaConfig = { isLoading: false, enabled: false, siteKey: null as string | null };
+vi.mock('@/hooks/useCaptchaConfig', () => ({ useCaptchaConfig: () => captchaConfig }));
+
 describe('RegisterForm', () => {
   afterEach(() => {
     vi.clearAllMocks();
     legalStatus = { isLoading: false, published: false, termsVersion: null };
+    captchaConfig = { isLoading: false, enabled: false, siteKey: null };
+    delete window.turnstile;
+  });
+
+  it('sends the Turnstile token once the challenge passes', async () => {
+    // Arrange
+    captchaConfig = { isLoading: false, enabled: true, siteKey: 'site-key' };
+    const stub = installTurnstileStub();
+    registerMock.mockResolvedValue({ message: 'ok' });
+    renderWithTheme(<RegisterForm />);
+    await waitFor(() => expect(stub.api.render).toHaveBeenCalled());
+    act(() => stub.solve('token-1'));
+
+    // Act
+    await fillForm('brew-test-pass-001', 'brew-test-pass-001');
+
+    // Assert
+    await waitFor(() =>
+      expect(registerMock).toHaveBeenCalledWith({
+        email: 'brewer@example.com',
+        password: 'brew-test-pass-001',
+        acceptedTermsVersion: undefined,
+        captchaToken: 'token-1',
+      }),
+    );
   });
 
   it('asks for no consent while the legal texts are not published', async () => {

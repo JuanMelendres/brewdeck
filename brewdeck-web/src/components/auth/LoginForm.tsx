@@ -13,7 +13,9 @@ import { useRouter } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 import { useState } from 'react';
 import { useForm } from 'react-hook-form';
-import { rateLimitMessage } from '@/lib/api/errors';
+import { captchaError, rateLimitMessage } from '@/lib/api/errors';
+import { TurnstileWidget } from '@/components/auth/TurnstileWidget';
+import { useCaptcha } from '@/hooks/useCaptcha';
 import { useAuth } from '@/lib/auth/AuthProvider';
 import { useFieldError } from '@/i18n/useFieldError';
 import { PasswordField } from '@/components/ui/PasswordField';
@@ -21,6 +23,8 @@ import { loginSchema, type LoginFormValues } from '@/lib/validation/authSchema';
 
 export function LoginForm() {
   const t = useTranslations('auth.login');
+  const tCaptcha = useTranslations('auth.captcha');
+  const captcha = useCaptcha();
   const tc = useTranslations('common');
   const fieldError = useFieldError();
   const { login } = useAuth();
@@ -35,10 +39,15 @@ export function LoginForm() {
   const onSubmit = handleSubmit(async (values) => {
     setFormError(null);
     try {
-      await login(values);
+      await login({ ...values, captchaToken: captcha.token ?? undefined });
       router.push('/dashboard');
     } catch (error) {
-      setFormError(rateLimitMessage(error) ?? t('failed'));
+      // A Turnstile token works once, so every failed attempt needs a fresh challenge.
+      captcha.reset();
+      const captchaProblem = captchaError(error);
+      setFormError(
+        captchaProblem ? tCaptcha(captchaProblem) : (rateLimitMessage(error) ?? t('failed')),
+      );
     }
   });
 
@@ -70,7 +79,19 @@ export function LoginForm() {
             {t('forgotPassword')}
           </Link>
         </Box>
-        <Button type="submit" variant="contained" size="large" disabled={isSubmitting}>
+        {captcha.required && captcha.siteKey ? (
+          <TurnstileWidget
+            siteKey={captcha.siteKey}
+            onToken={captcha.setToken}
+            resetSignal={captcha.resetSignal}
+          />
+        ) : null}
+        <Button
+          type="submit"
+          variant="contained"
+          size="large"
+          disabled={isSubmitting || !captcha.ready}
+        >
           {t('submit')}
         </Button>
         <Typography variant="body2" color="text.secondary" sx={{ textAlign: 'center' }}>
