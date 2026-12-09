@@ -2,7 +2,7 @@
 
 ## Status
 Accepted (2026-12-08). Implemented: API #408, web #410. Widget and keys set up and the flag on in
-`dev` on 2026-12-09; `staging` waits for the owner's test.
+`dev` and `staging` on 2026-12-09 (staging after release #412).
 
 ## Date
 2026-12-08
