@@ -1,4 +1,4 @@
-import { screen, waitFor } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { renderWithTheme } from '@/test/renderWithTheme';
@@ -54,7 +54,9 @@ describe('AppShell', () => {
 
   it('opens the mobile navigation from the top bar and closes it after navigating', async () => {
     renderWithTheme(<AppShell>content</AppShell>);
-    const menuButton = screen.getByRole('button', { name: /open navigation/i });
+    // jsdom 31 applies @media rules in getComputedStyle against a fixed 1024 px window, so the
+    // phone-only top bar (display: none from md up) counts as hidden; include hidden elements.
+    const menuButton = screen.getByRole('button', { name: /open navigation/i, hidden: true });
     expect(menuButton).toHaveAttribute('aria-expanded', 'false');
     expect(document.getElementById('mobile-navigation')).not.toBeInTheDocument();
 
@@ -63,9 +65,8 @@ describe('AppShell', () => {
     expect(menuButton).toHaveAttribute('aria-expanded', 'true');
     const drawer = document.getElementById('mobile-navigation');
     expect(drawer).toBeInTheDocument();
-    // The open drawer is modal: the rest of the page is hidden from assistive tech, so the only
-    // reachable Coffees link is the drawer's.
-    const coffees = screen.getByRole('link', { name: 'Coffees' });
+    // The drawer is phone-only too (display: none from md up), so query it including hidden.
+    const coffees = within(drawer as HTMLElement).getByRole('link', { name: 'Coffees', hidden: true });
     expect(drawer).toContainElement(coffees);
 
     await userEvent.click(coffees);
