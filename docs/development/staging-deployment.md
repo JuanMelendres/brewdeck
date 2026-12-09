@@ -1154,6 +1154,33 @@ PGPASSWORD=$(gcloud secrets versions access latest --secret brewdeck-dev-db-pass
 Same as 15.2 with `dev.brewdeck.com.mx` → `brewdeck-web-dev` (domain mapping through the REST API,
 then `CNAME dev → ghs.googlehosted.com`, DNS only).
 
+## 17. Turnstile keys (ADR-025)
+
+One Cloudflare Turnstile widget (`brewdeck`, Managed mode) covers both hostnames,
+`dev.brewdeck.com.mx` and `staging.brewdeck.com.mx`. The site key is public. The secret key is in
+Secret Manager as `brewdeck-turnstile-secret`, saved from the clipboard and never typed or printed.
+
+```bash
+for sa in brewdeck-api-dev-runtime brewdeck-api-runtime; do
+  gcloud secrets add-iam-policy-binding brewdeck-turnstile-secret \
+    --member="serviceAccount:$sa@$GCP_PROJECT.iam.gserviceaccount.com" \
+    --role=roles/secretmanager.secretAccessor
+done
+# dev; staging is the same with brewdeck-api-staging and staging.brewdeck.com.mx
+gcloud run services update brewdeck-api-dev --region "$REGION" \
+  --update-env-vars=TURNSTILE_SITE_KEY=<SITE_KEY>,TURNSTILE_ALLOWED_HOSTNAMES=dev.brewdeck.com.mx \
+  --update-secrets=TURNSTILE_SECRET_KEY=brewdeck-turnstile-secret:latest
+```
+
+Keep `TURNSTILE_SITE_KEY` and `TURNSTILE_ALLOWED_HOSTNAMES` in `api.env.yaml` / `api-dev.env.yaml`
+too, so a full redeploy from those files keeps them. The deploy workflows only change the image.
+
+The keys do nothing until the `auth-turnstile` flag is on for that environment (same `psql` pattern
+as 16.2, `set enabled=true where feature_key='auth-turnstile' and environment='dev'`; the cache
+refreshes within 45 s). Check with `curl https://dev.brewdeck.com.mx/api/auth/captcha` (expects
+`"enabled":true`). If Cloudflare is down while the flag is on, register, login and forgot-password
+answer 503 `CAPTCHA_UNAVAILABLE`; turning the flag off is the escape hatch.
+
 ## Next
 
 Optional follow-ups:

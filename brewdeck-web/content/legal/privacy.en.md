@@ -59,6 +59,7 @@ We use these providers to run BrewDeck. They process your data only on our instr
 | Google Cloud (Google LLC) | Website, application server and technical logs | United States |
 | Neon (Neon, Inc., on Amazon Web Services) | Database | United States |
 | Google (Gmail) | Account emails | United States |
+| Cloudflare (Cloudflare, Inc.) | Bot check (Turnstile) when you sign up, sign in or reset your password: it receives your IP address and technical data about your browser | United States |
 
 Your data is stored outside Mexico. We do not transfer your data to third parties for their own
 purposes, except when a competent authority orders it under the law.
@@ -73,7 +74,9 @@ We only use what the service needs to work and to remember your preferences:
 | `brewdeck-locale` | Cookie | Remember your language |
 | Theme | Local storage | Remember the light or dark theme |
 
-**We use no analytics, advertising or third-party tracking cookies.**
+**We use no analytics, advertising or third-party tracking cookies.** Cloudflare's bot check
+(section 5) loads in a Cloudflare frame only on the sign-up, sign-in and password-reset pages; it
+sets no cookies on BrewDeck.
 
 ## 7. Retention
 

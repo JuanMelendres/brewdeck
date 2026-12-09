@@ -1,7 +1,8 @@
 # ADR-025: Bot protection with Cloudflare Turnstile on the auth forms (flagged rollout)
 
 ## Status
-Accepted (2026-12-08). Implementation pending (PRs listed under Rollout).
+Accepted (2026-12-08). Implemented: API #408, web #410. Widget and keys set up and the flag on in
+`dev` on 2026-12-09; `staging` waits for the owner's test.
 
 ## Date
 2026-12-08
