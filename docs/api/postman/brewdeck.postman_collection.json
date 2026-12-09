@@ -147,6 +147,29 @@
      ]
     },
     {
+     "name": "GET - CAPTCHA config",
+     "request": {
+      "auth": {
+       "type": "noauth"
+      },
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "{{baseURL}}/api/auth/captcha",
+       "host": [
+        "{{baseURL}}"
+       ],
+       "path": [
+        "api",
+        "auth",
+        "captcha"
+       ]
+      },
+      "description": "Public. Whether register, login and forgot-password need a Cloudflare Turnstile token (`captchaToken` in their bodies) and the public site key (ADR-025)."
+     },
+     "response": []
+    },
+    {
      "name": "GET - Current user (me)",
      "request": {
       "method": "GET",

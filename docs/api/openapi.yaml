@@ -49,6 +49,7 @@ components:
         validationErrors:
           type: object
           additionalProperties: { type: string }
+        code: { type: string, nullable: true, description: "Machine-readable reason, e.g. EMAIL_NOT_VERIFIED, CAPTCHA_FAILED, CAPTCHA_UNAVAILABLE" }
     PageResponse:
       type: object
       properties:
@@ -97,18 +98,40 @@ paths:
                 email: { type: string, format: email, maxLength: 255 }
                 password: { type: string, minLength: 15, maxLength: 128 }
                 acceptedTermsVersion: { type: string, maxLength: 20, description: "Terms version accepted at sign-up (LEGAL-01)" }
+                captchaToken: { type: string, maxLength: 2048, description: "Cloudflare Turnstile token; required while the auth-turnstile flag is on (ADR-025)" }
       responses:
         "202": { description: Accepted, content: { application/json: { schema: { type: object, properties: { message: { type: string } } } } } }
         "429": { description: Too many signups for this IP or email, content: { application/json: { schema: { $ref: "#/components/schemas/ErrorResponse" } } } }
-        "400": { description: Validation error, content: { application/json: { schema: { $ref: "#/components/schemas/ErrorResponse" } } } }
+        "400": { description: Validation error, or code CAPTCHA_FAILED, content: { application/json: { schema: { $ref: "#/components/schemas/ErrorResponse" } } } }
+        "503": { description: Turnstile unreachable or not configured (code CAPTCHA_UNAVAILABLE), content: { application/json: { schema: { $ref: "#/components/schemas/ErrorResponse" } } } }
   /api/auth/login:
     post:
       tags: [Auth]
       security: []
       summary: Log in, returns an access + refresh token pair
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, password]
+              properties:
+                email: { type: string, format: email, maxLength: 255 }
+                password: { type: string, maxLength: 128 }
+                captchaToken: { type: string, maxLength: 2048, description: "Cloudflare Turnstile token; required while the auth-turnstile flag is on (ADR-025)" }
       responses:
         "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/AuthResponse" } } } }
+        "400": { description: Validation error, or code CAPTCHA_FAILED, content: { application/json: { schema: { $ref: "#/components/schemas/ErrorResponse" } } } }
         "401": { description: Bad credentials }
+        "503": { description: Turnstile unreachable or not configured (code CAPTCHA_UNAVAILABLE), content: { application/json: { schema: { $ref: "#/components/schemas/ErrorResponse" } } } }
+  /api/auth/captcha:
+    get:
+      tags: [Auth]
+      security: []
+      summary: Whether the auth forms need a Turnstile token, and the public site key (ADR-025)
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { type: object, properties: { enabled: { type: boolean }, siteKey: { type: string, nullable: true } } } } } }
   /api/auth/me:
     get:
       tags: [Auth]
@@ -163,9 +186,20 @@ paths:
       tags: [Auth]
       security: []
       summary: Request a password reset link (always 200, no user enumeration)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email]
+              properties:
+                email: { type: string, format: email, maxLength: 255 }
+                captchaToken: { type: string, maxLength: 2048, description: "Cloudflare Turnstile token; required while the auth-turnstile flag is on (ADR-025)" }
       responses:
         "200": { description: OK }
-        "400": { description: Validation error, content: { application/json: { schema: { $ref: "#/components/schemas/ErrorResponse" } } } }
+        "400": { description: Validation error, or code CAPTCHA_FAILED, content: { application/json: { schema: { $ref: "#/components/schemas/ErrorResponse" } } } }
+        "503": { description: Turnstile unreachable or not configured (code CAPTCHA_UNAVAILABLE), content: { application/json: { schema: { $ref: "#/components/schemas/ErrorResponse" } } } }
   /api/auth/reset-password:
     post:
       tags: [Auth]

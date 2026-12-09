@@ -28,5 +28,11 @@ public final class FeatureKeys {
    */
   public static final String LEGAL_TERMS = "legal-terms";
 
+  /**
+   * Cloudflare Turnstile on register, login and forgot-password (ADR-025). RELEASE flag, off until
+   * the widget and keys exist; dev first, then staging. Failing closed when Turnstile is down.
+   */
+  public static final String TURNSTILE = "auth-turnstile";
+
   private FeatureKeys() {}
 }

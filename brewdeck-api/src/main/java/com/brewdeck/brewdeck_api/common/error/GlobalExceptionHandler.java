@@ -3,6 +3,8 @@ package com.brewdeck.brewdeck_api.common.error;
 import com.brewdeck.brewdeck_api.ai.AiUnavailableException;
 import com.brewdeck.brewdeck_api.ai.InsufficientBrewHistoryException;
 import com.brewdeck.brewdeck_api.auth.InvalidCurrentPasswordException;
+import com.brewdeck.brewdeck_api.auth.captcha.CaptchaFailedException;
+import com.brewdeck.brewdeck_api.auth.captcha.CaptchaUnavailableException;
 import com.brewdeck.brewdeck_api.auth.emailchange.InvalidEmailChangeTokenException;
 import com.brewdeck.brewdeck_api.auth.emailchange.SameEmailException;
 import com.brewdeck.brewdeck_api.auth.refresh.InvalidRefreshTokenException;
@@ -284,6 +286,34 @@ public class GlobalExceptionHandler {
     return ResponseEntity.status(HttpStatus.CONFLICT).body(errorResponse);
   }
 
+  @ExceptionHandler(CaptchaFailedException.class)
+  public ResponseEntity<ErrorResponse> handleCaptchaFailed(
+      CaptchaFailedException exception, HttpServletRequest request) {
+    return ResponseEntity.badRequest()
+        .body(
+            buildCodedErrorResponse(
+                HttpStatus.BAD_REQUEST,
+                message("error.captchaFailed"),
+                sanitize(request.getRequestURI()),
+                "CAPTCHA_FAILED"));
+  }
+
+  @ExceptionHandler(CaptchaUnavailableException.class)
+  public ResponseEntity<ErrorResponse> handleCaptchaUnavailable(
+      CaptchaUnavailableException exception, HttpServletRequest request) {
+    log.warn(
+        "CAPTCHA unavailable on {}: {}",
+        sanitizeForLog(request.getRequestURI()),
+        exception.getMessage());
+    return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
+        .body(
+            buildCodedErrorResponse(
+                HttpStatus.SERVICE_UNAVAILABLE,
+                message("error.captchaUnavailable"),
+                sanitize(request.getRequestURI()),
+                "CAPTCHA_UNAVAILABLE"));
+  }
+
   @ExceptionHandler(AiUnavailableException.class)
   public ResponseEntity<ErrorResponse> handleAiUnavailable(
       AiUnavailableException exception, HttpServletRequest request) {
@@ -388,6 +418,12 @@ public class GlobalExceptionHandler {
       HttpStatus status, String message, String path, Map<String, String> validationErrors) {
     return new ErrorResponse(
         Instant.now(), status.value(), status.getReasonPhrase(), message, path, validationErrors);
+  }
+
+  private ErrorResponse buildCodedErrorResponse(
+      HttpStatus status, String message, String path, String code) {
+    return new ErrorResponse(
+        Instant.now(), status.value(), status.getReasonPhrase(), message, path, null, code);
   }
 
   /** Strips CR/LF so request-controlled values cannot forge log lines. */

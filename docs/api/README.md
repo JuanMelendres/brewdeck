@@ -14,6 +14,7 @@ in [`architecture/api-design.md`](../architecture/api-design.md).
 ```
 POST  /api/auth/register            202 (always, same body; no session; new email → verification email, existing → account-exists email; while legal-terms is on, 400 validationErrors.acceptedTermsVersion unless it equals the current version, which is stored on the new user)
 POST  /api/auth/login               200
+GET   /api/auth/captcha             200 {enabled, siteKey} (public; whether register/login/forgot-password need a Turnstile token; ADR-025)
 GET   /api/auth/me                  200 (401 without token; includes emailVerified, role: USER|ADMIN, themePreference: LIGHT|DARK|null, language: EN|ES|null)
 PATCH /api/auth/me                  200 (update display name)
 PUT   /api/auth/me/theme            200 (set themePreference LIGHT|DARK; 400 if missing or unknown)
@@ -31,6 +32,12 @@ POST  /api/auth/resend-verification 200 (authenticated; no-op if already verifie
 POST  /api/auth/refresh             200 (public; refresh token from the httpOnly cookie + X-Requested-With header; 401 if invalid/expired/used/missing; 403 cookie without header)
 POST  /api/auth/logout              204 (authenticated; revokes the presented refresh token, invalidates outstanding access tokens, clears the cookie)
 ```
+
+> **Turnstile (ADR-025).** While the `auth-turnstile` flag is on, `register`, `login` and
+> `forgot-password` need a `captchaToken` (from the Cloudflare Turnstile widget), checked before
+> anything else, rate limits included. Missing, invalid, expired or reused token: `400` with
+> `"code": "CAPTCHA_FAILED"`. Turnstile unreachable or keys not configured: `503` with
+> `"code": "CAPTCHA_UNAVAILABLE"` (fails closed). With the flag off the field is ignored.
 
 > Public auth endpoints are rate limited per client IP, and login and forgot-password also per
 > account. Over the limit you get `429` with `Retry-After` (seconds) and a message such as
