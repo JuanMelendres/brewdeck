@@ -29,6 +29,8 @@ export interface SecurityHeaderOptions {
   apiBaseUrl?: string;
 }
 
+const TURNSTILE_ORIGIN = 'https://challenges.cloudflare.com';
+
 function originOf(url: string | undefined): string | null {
   if (!url) return null;
   try {
@@ -43,7 +45,9 @@ export function contentSecurityPolicy({ isDev, apiBaseUrl }: SecurityHeaderOptio
   const directives = [
     "default-src 'self'",
     // Next's dev server (React Refresh) needs eval; production does not.
-    `script-src 'self' 'unsafe-inline'${isDev ? " 'unsafe-eval'" : ''}`,
+    // Cloudflare Turnstile on the auth forms (ADR-025): its script and its challenge iframe.
+    `script-src 'self' 'unsafe-inline'${isDev ? " 'unsafe-eval'" : ''} ${TURNSTILE_ORIGIN}`,
+    `frame-src ${TURNSTILE_ORIGIN}`,
     "style-src 'self' 'unsafe-inline'",
     "img-src 'self' data: blob:",
     // next/font self-hosts the Google fonts at build time.

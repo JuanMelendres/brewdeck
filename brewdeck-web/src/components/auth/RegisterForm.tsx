@@ -17,7 +17,9 @@ import { useState, type ReactNode } from 'react';
 import { useForm } from 'react-hook-form';
 import { register as registerAccount } from '@/lib/api/auth';
 import { ApiError } from '@/lib/api/client';
-import { rateLimitMessage } from '@/lib/api/errors';
+import { captchaError, rateLimitMessage } from '@/lib/api/errors';
+import { TurnstileWidget } from '@/components/auth/TurnstileWidget';
+import { useCaptcha } from '@/hooks/useCaptcha';
 import { useFieldError } from '@/i18n/useFieldError';
 import { PasswordField } from '@/components/ui/PasswordField';
 import { useLegalStatus } from '@/hooks/useLegalStatus';
@@ -26,6 +28,8 @@ import { registerSchema, type RegisterFormValues } from '@/lib/validation/authSc
 
 export function RegisterForm() {
   const t = useTranslations('auth.register');
+  const tCaptcha = useTranslations('auth.captcha');
+  const captcha = useCaptcha();
   const tc = useTranslations('common');
   const fieldError = useFieldError();
   const legal = useLegalStatus();
@@ -51,9 +55,17 @@ export function RegisterForm() {
         email: values.email,
         password: values.password,
         acceptedTermsVersion: legal.published ? (legal.termsVersion ?? undefined) : undefined,
+        captchaToken: captcha.token ?? undefined,
       });
       setSentTo(values.email);
     } catch (error) {
+      // A Turnstile token works once, so every failed attempt needs a fresh challenge.
+      captcha.reset();
+      const captchaProblem = captchaError(error);
+      if (captchaProblem) {
+        setFormError(tCaptcha(captchaProblem));
+        return;
+      }
       // The API also checks the password against its common-password list; show that on the field.
       if (error instanceof ApiError && error.validationErrors) {
         for (const [field, message] of Object.entries(error.validationErrors)) {
@@ -130,7 +142,19 @@ export function RegisterForm() {
             ) : null}
           </Box>
         ) : null}
-        <Button type="submit" variant="contained" size="large" disabled={isSubmitting}>
+        {captcha.required && captcha.siteKey ? (
+          <TurnstileWidget
+            siteKey={captcha.siteKey}
+            onToken={captcha.setToken}
+            resetSignal={captcha.resetSignal}
+          />
+        ) : null}
+        <Button
+          type="submit"
+          variant="contained"
+          size="large"
+          disabled={isSubmitting || !captcha.ready}
+        >
           {t('submit')}
         </Button>
         <Typography variant="body2" color="text.secondary" sx={{ textAlign: 'center' }}>

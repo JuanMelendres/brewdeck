@@ -11,6 +11,9 @@ export const keys = {
   legal: {
     status: ['legal', 'status'],
   },
+  captcha: {
+    config: ['auth', 'captcha'],
+  },
   dashboard: {
     summary: ['dashboard', 'summary'],
   },

@@ -197,6 +197,11 @@
     "verifyBanner": {
       "notVerified": "Your email is not verified. Please check your inbox for the verification link.",
       "resend": "Resend link"
+    },
+    "captcha": {
+      "loadFailed": "The security check could not load. Disable content blockers for this site or try another browser.",
+      "failed": "The security check failed or expired. Complete it again and resubmit.",
+      "unavailable": "The security check is unavailable right now. Please try again in a few minutes."
     }
   },
   "common": {

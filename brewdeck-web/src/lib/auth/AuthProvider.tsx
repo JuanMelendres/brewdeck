@@ -15,7 +15,7 @@ import { clearTokens, getToken, purgeLegacyTokenStorage, setToken } from './toke
 
 type AuthStatus = 'loading' | 'authenticated' | 'anonymous';
 
-type Credentials = { email: string; password: string };
+type Credentials = { email: string; password: string; captchaToken?: string };
 
 type AuthContextValue = {
   user: UserResponse | null;
