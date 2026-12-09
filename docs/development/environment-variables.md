@@ -28,6 +28,9 @@ General settings live in the root `.env.example`; auth, mail, and hardening sett
 | `SPRING_MAIL_PORT` | `25` | SMTP port (usually `587` with STARTTLS, `1025` for local Mailpit) |
 | `SPRING_MAIL_USERNAME` / `SPRING_MAIL_PASSWORD` | *(unset)* | SMTP credentials (secret: set in the environment, never commit) |
 | `SPRING_MAIL_SMTP_AUTH` | `false` | `true` for any real provider |
+| `TURNSTILE_SITE_KEY` | *(blank)* | Cloudflare Turnstile site key (public; served by `GET /api/auth/captcha`). Used only while the `auth-turnstile` flag is on (ADR-025) |
+| `TURNSTILE_SECRET_KEY` | *(blank)* | Turnstile secret key (secret: Secret Manager in hosted environments). With the flag on and either key blank, the protected endpoints fail closed with 503 |
+| `TURNSTILE_ALLOWED_HOSTNAMES` | *(blank)* | Comma-separated hostnames a token may come from (for example `dev.brewdeck.com.mx`); blank skips the check, as with Cloudflare's test keys locally |
 | `SPRING_MAIL_SMTP_STARTTLS` | `false` | `true` for port 587 providers |
 | `BREWDECK_ADMIN_EMAIL` | *(blank)* | Existing account with a verified email promoted to `ADMIN` at startup; unverified accounts are skipped with a warning ([ADR-009](../decisions/ADR-009-role-based-authorization.md)) |
 | `RATE_LIMIT_ENABLED` | `true` | Auth endpoint rate limiting ([ADR-011](../decisions/ADR-011-in-memory-auth-rate-limiting.md)); keep on outside automated tests |

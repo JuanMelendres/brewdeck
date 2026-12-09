@@ -114,6 +114,13 @@ app:
     allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:3000}
 
 brewdeck:
+  # Cloudflare Turnstile on register/login/forgot-password (ADR-025), used only while the
+  # auth-turnstile flag is on. Locally, Cloudflare's test keys work without an account.
+  captcha:
+    site-key: ${TURNSTILE_SITE_KEY:}
+    secret-key: ${TURNSTILE_SECRET_KEY:}
+    # Comma-separated; empty skips the hostname check.
+    allowed-hostnames: ${TURNSTILE_ALLOWED_HOSTNAMES:}
   # true only in the retention Cloud Run Job: run the purge once and exit (AUTH-06, ADR-021).
   retention:
     run-once: ${BREWDECK_RETENTION_RUN_ONCE:false}

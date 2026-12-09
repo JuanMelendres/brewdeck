@@ -3,6 +3,7 @@ package com.brewdeck.brewdeck_api.auth.reset;
 import com.brewdeck.brewdeck_api.auth.User;
 import com.brewdeck.brewdeck_api.auth.UserLocale;
 import com.brewdeck.brewdeck_api.auth.UserRepository;
+import com.brewdeck.brewdeck_api.auth.captcha.CaptchaService;
 import com.brewdeck.brewdeck_api.auth.refresh.RefreshTokenService;
 import com.brewdeck.brewdeck_api.common.ratelimit.RateLimitRule;
 import com.brewdeck.brewdeck_api.common.ratelimit.RateLimiter;
@@ -28,6 +29,7 @@ public class PasswordResetService {
   private final PasswordResetMailPort mailPort;
   private final RefreshTokenService refreshTokenService;
   private final RateLimiter rateLimiter;
+  private final CaptchaService captchaService;
 
   public PasswordResetService(
       PasswordResetTokenRepository tokenRepository,
@@ -35,17 +37,21 @@ public class PasswordResetService {
       PasswordEncoder passwordEncoder,
       PasswordResetMailPort mailPort,
       RefreshTokenService refreshTokenService,
-      RateLimiter rateLimiter) {
+      RateLimiter rateLimiter,
+      CaptchaService captchaService) {
     this.tokenRepository = tokenRepository;
     this.userRepository = userRepository;
     this.passwordEncoder = passwordEncoder;
     this.mailPort = mailPort;
     this.refreshTokenService = refreshTokenService;
     this.rateLimiter = rateLimiter;
+    this.captchaService = captchaService;
   }
 
   @Transactional
   public void requestReset(ForgotPasswordRequest request) {
+    // First, so reset-mail spam needs a browser challenge per attempt (ADR-025).
+    captchaService.requireHuman(request.captchaToken());
     // Checked before the lookup so known and unknown emails are throttled alike (no enumeration).
     rateLimiter.requireAllowed(RateLimitRule.FORGOT_PASSWORD_EMAIL, request.email());
     Optional<User> maybeUser = userRepository.findByEmail(request.email());

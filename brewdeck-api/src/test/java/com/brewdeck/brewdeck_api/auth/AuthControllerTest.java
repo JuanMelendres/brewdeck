@@ -58,6 +58,47 @@ class AuthControllerTest {
   }
 
   @Test
+  void login_failedCaptcha_returns400WithCaptchaFailedCode() throws Exception {
+    // Arrange
+    doThrow(new com.brewdeck.brewdeck_api.auth.captcha.CaptchaFailedException())
+        .when(authService)
+        .login(any(LoginRequest.class));
+
+    // Act / Assert
+    mockMvc
+        .perform(
+            post("/api/auth/login")
+                .contentType("application/json")
+                .content(
+                    objectMapper.writeValueAsString(
+                        new LoginRequest("user@example.com", "brew-test-pass-001", "bad-token"))))
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.code").value("CAPTCHA_FAILED"));
+  }
+
+  @Test
+  void register_captchaUnavailable_returns503WithCaptchaUnavailableCode() throws Exception {
+    // Arrange
+    doThrow(
+            new com.brewdeck.brewdeck_api.auth.captcha.CaptchaUnavailableException(
+                "Turnstile siteverify failed"))
+        .when(authService)
+        .register(any(RegisterRequest.class));
+
+    // Act / Assert
+    mockMvc
+        .perform(
+            post("/api/auth/register")
+                .contentType("application/json")
+                .content(
+                    objectMapper.writeValueAsString(
+                        new RegisterRequest(
+                            "new@example.com", "brew-test-pass-001", null, "some-token"))))
+        .andExpect(status().isServiceUnavailable())
+        .andExpect(jsonPath("$.code").value("CAPTCHA_UNAVAILABLE"));
+  }
+
+  @Test
   void register_returns202WithAGenericMessage_andNoSession() throws Exception {
     mockMvc
         .perform(

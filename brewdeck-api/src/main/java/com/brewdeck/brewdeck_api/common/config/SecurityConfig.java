@@ -98,6 +98,7 @@ public class SecurityConfig {
                         "/api/auth/login",
                         "/api/auth/refresh",
                         "/api/auth/forgot-password",
+                        "/api/auth/captcha",
                         "/api/auth/reset-password",
                         "/api/auth/verify-email",
                         "/api/auth/email-change/confirm",

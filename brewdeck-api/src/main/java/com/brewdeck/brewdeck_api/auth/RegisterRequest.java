@@ -15,13 +15,19 @@ public record RegisterRequest(
         String password,
     // The terms version shown at sign-up (LEGAL-01). Required only while the legal-terms flag is
     // on.
-    @Size(max = 20) String acceptedTermsVersion) {
+    @Size(max = 20) String acceptedTermsVersion,
+    // Cloudflare Turnstile token (ADR-025). Required only while the auth-turnstile flag is on.
+    @Size(max = 2048) String captchaToken) {
 
   public RegisterRequest {
     email = EmailAddresses.normalize(email);
   }
 
   public RegisterRequest(String email, String password) {
-    this(email, password, null);
+    this(email, password, null, null);
+  }
+
+  public RegisterRequest(String email, String password, String acceptedTermsVersion) {
+    this(email, password, acceptedTermsVersion, null);
   }
 }
