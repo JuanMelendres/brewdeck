@@ -72,7 +72,7 @@ the code, not at the report.
 
 | ID | Item | Prio | Status | Next step |
 |---|---|---|---|---|
-| OPS-03 | Bot protection for the web | P1 | `owner` | Vercel's firewall went away with Vercel (ADR-024, 2026-12-08). Option: Cloudflare proxied record + bot protection, decided together with caching and the certificate strategy; it makes Cloudflare a processor. |
+| OPS-03 | Bot protection for the web | P1 | `partial` | Vercel's firewall went away with Vercel (ADR-024). Decided 2026-12-08: Cloudflare Turnstile on register, login and forgot-password, verified by the API, flag `auth-turnstile`, fail closed ([ADR-025](../decisions/ADR-025-turnstile-bot-protection.md)). Proxy-based bot/CDN features stay out until PROD-02. |
 | OPS-04 | Branch protection on `master` requiring `api-ci` and `web-ci` | P1 | `owner` | The deploy pipeline trusts that release PRs passed CI. |
 | OPS-05 | GCP trial ends 90 days after 2026-10-15 | P0 (date) | `owner` | Calendar: around **2027-01-03** (day 80), Billing → Activate full account, or staging stops. |
 | OPS-06 | `brew-recipe-ai-assistant` flag expires 2026-12-01 | P1 | `owner` | Extend the expiry, or decide removal (AI is local only). |
