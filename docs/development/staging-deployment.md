@@ -1053,7 +1053,7 @@ staging; everything else is separate.
 |---|---|---|
 | Web | `brewdeck-web-dev`, runtime `brewdeck-web-dev-runtime` (no roles) | `brewdeck-web-staging` |
 | API | `brewdeck-api-dev`, runtime `brewdeck-api-dev-runtime` | `brewdeck-api-staging` |
-| Database | Neon project **`brewdeck-dev`** (own free quota; 0.25 CU; direct endpoint) | Neon `brewdeck-staging` |
+| Database | Neon project **`brewdeck-dev`** (Postgres 16, own free quota; 0.25 CU min/max; direct endpoint) | Neon `brewdeck-staging` |
 | Secrets | `brewdeck-dev-jwt-secret`, `brewdeck-dev-db-password`; shares `brewdeck-mail-password` | `brewdeck-jwt-secret`, `brewdeck-db-password` |
 | Images | packages `brewdeck-api-dev`, `brewdeck-web-dev` (the keep-latest-2 cleanup counts per package, so dev deploys never evict staging's images) | `brewdeck-api`, `brewdeck-web` |
 | Deploys | `deploy-api-dev.yml`, `deploy-web-dev.yml` on pushes to `develop` | `deploy-*-staging.yml` on `master` |
