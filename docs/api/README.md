@@ -12,9 +12,10 @@ in [`architecture/api-design.md`](../architecture/api-design.md).
 
 ## Auth (`/api/auth`)
 ```
-POST  /api/auth/register            202 (always, same body; no session; new email → verification email, existing → account-exists email; while legal-terms is on, 400 validationErrors.acceptedTermsVersion unless it equals the current version, which is stored on the new user)
+POST  /api/auth/register            202 (404 while sign-up is closed, flag auth-registration, ADR-026; otherwise always, same body; no session; new email → verification email, existing → account-exists email; while legal-terms is on, 400 validationErrors.acceptedTermsVersion unless it equals the current version, which is stored on the new user)
 POST  /api/auth/login               200
 GET   /api/auth/captcha             200 {enabled, siteKey} (public; whether register/login/forgot-password need a Turnstile token; ADR-025)
+GET   /api/auth/registration        200 {open} (public; whether sign-up is open, flag auth-registration; ADR-026)
 GET   /api/auth/me                  200 (401 without token; includes emailVerified, role: USER|ADMIN, themePreference: LIGHT|DARK|null, language: EN|ES|null)
 PATCH /api/auth/me                  200 (update display name)
 PUT   /api/auth/me/theme            200 (set themePreference LIGHT|DARK; 400 if missing or unknown)

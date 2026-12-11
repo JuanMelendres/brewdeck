@@ -103,6 +103,7 @@ paths:
         "202": { description: Accepted, content: { application/json: { schema: { type: object, properties: { message: { type: string } } } } } }
         "429": { description: Too many signups for this IP or email, content: { application/json: { schema: { $ref: "#/components/schemas/ErrorResponse" } } } }
         "400": { description: Validation error, or code CAPTCHA_FAILED, content: { application/json: { schema: { $ref: "#/components/schemas/ErrorResponse" } } } }
+        "404": { description: Sign-up is closed in this environment (auth-registration flag off, ADR-026) }
         "503": { description: Turnstile unreachable or not configured (code CAPTCHA_UNAVAILABLE), content: { application/json: { schema: { $ref: "#/components/schemas/ErrorResponse" } } } }
   /api/auth/login:
     post:
@@ -132,6 +133,13 @@ paths:
       summary: Whether the auth forms need a Turnstile token, and the public site key (ADR-025)
       responses:
         "200": { description: OK, content: { application/json: { schema: { type: object, properties: { enabled: { type: boolean }, siteKey: { type: string, nullable: true } } } } } }
+  /api/auth/registration:
+    get:
+      tags: [Auth]
+      security: []
+      summary: Whether sign-up is open in this environment (auth-registration flag, ADR-026)
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { type: object, properties: { open: { type: boolean } } } } } }
   /api/auth/me:
     get:
       tags: [Auth]

@@ -9,6 +9,7 @@ import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
@@ -55,6 +56,51 @@ class AuthControllerTest {
                 new com.brewdeck.brewdeck_api.common.error.GlobalExceptionHandler(
                     TestMessages.messageSource()))
             .build();
+  }
+
+  @Test
+  void registration_open_returnsOpenTrue() throws Exception {
+    // Arrange
+    org.mockito.Mockito.when(authService.isRegistrationOpen()).thenReturn(true);
+
+    // Act / Assert
+    mockMvc
+        .perform(get("/api/auth/registration"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.open").value(true));
+  }
+
+  @Test
+  void registration_closed_returnsOpenFalse() throws Exception {
+    // Arrange
+    org.mockito.Mockito.when(authService.isRegistrationOpen()).thenReturn(false);
+
+    // Act / Assert
+    mockMvc
+        .perform(get("/api/auth/registration"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.open").value(false));
+  }
+
+  @Test
+  void register_whileRegistrationIsClosed_returns404() throws Exception {
+    // Arrange
+    doThrow(
+            new com.brewdeck.brewdeck_api.featureflag.FeatureDisabledException(
+                com.brewdeck.brewdeck_api.featureflag.FeatureKeys.REGISTRATION,
+                org.springframework.http.HttpStatus.NOT_FOUND))
+        .when(authService)
+        .register(any(RegisterRequest.class));
+
+    // Act / Assert
+    mockMvc
+        .perform(
+            post("/api/auth/register")
+                .contentType("application/json")
+                .content(
+                    objectMapper.writeValueAsString(
+                        new RegisterRequest("closed@example.com", "brew-test-pass-001"))))
+        .andExpect(status().isNotFound());
   }
 
   @Test

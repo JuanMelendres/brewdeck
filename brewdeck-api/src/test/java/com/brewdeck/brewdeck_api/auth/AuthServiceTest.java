@@ -16,6 +16,7 @@ import com.brewdeck.brewdeck_api.common.metrics.BrewdeckMetrics;
 import com.brewdeck.brewdeck_api.common.ratelimit.RateLimitExceededException;
 import com.brewdeck.brewdeck_api.common.ratelimit.RateLimitRule;
 import com.brewdeck.brewdeck_api.common.ratelimit.RateLimiter;
+import com.brewdeck.brewdeck_api.featureflag.FeatureDisabledException;
 import com.brewdeck.brewdeck_api.featureflag.FeatureFlagService;
 import com.brewdeck.brewdeck_api.featureflag.FeatureKeys;
 import com.brewdeck.brewdeck_api.legal.LegalTerms;
@@ -109,6 +110,49 @@ class AuthServiceTest {
     verify(emailVerificationService, never()).issueFor(any(User.class));
     verify(userRepository, never()).save(any(User.class));
     org.mockito.Mockito.verifyNoInteractions(refreshTokenService, jwtService);
+  }
+
+  @Test
+  void register_whileRegistrationIsClosed_rejectsBeforeTheCaptchaOrAnyLookup() {
+    // Arrange
+    org.mockito.Mockito.doThrow(
+            new FeatureDisabledException(
+                FeatureKeys.REGISTRATION, org.springframework.http.HttpStatus.NOT_FOUND))
+        .when(featureFlagService)
+        .requireEnabled(FeatureKeys.REGISTRATION);
+
+    // Act / Assert
+    assertThatThrownBy(
+            () ->
+                authService.register(
+                    new RegisterRequest("closed@example.com", "brew-test-pass-001")))
+        .isInstanceOf(FeatureDisabledException.class);
+    org.mockito.Mockito.verifyNoInteractions(
+        captchaService, userRepository, emailVerificationService);
+  }
+
+  @Test
+  void register_whileRegistrationIsOpen_checksTheFlagAndCreatesTheAccount() {
+    // Arrange
+    when(userRepository.findByEmail("open@example.com")).thenReturn(Optional.empty());
+    when(userRepository.save(any(User.class))).thenAnswer(inv -> inv.getArgument(0));
+
+    // Act
+    authService.register(new RegisterRequest("open@example.com", "brew-test-pass-001"));
+
+    // Assert
+    verify(featureFlagService).requireEnabled(FeatureKeys.REGISTRATION);
+    verify(userRepository).save(any(User.class));
+  }
+
+  @Test
+  void isRegistrationOpen_followsTheFlag() {
+    // Arrange
+    when(featureFlagService.isEnabled(FeatureKeys.REGISTRATION)).thenReturn(true, false);
+
+    // Act / Assert
+    assertThat(authService.isRegistrationOpen()).isTrue();
+    assertThat(authService.isRegistrationOpen()).isFalse();
   }
 
   @Test
