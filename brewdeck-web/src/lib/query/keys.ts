@@ -14,6 +14,9 @@ export const keys = {
   captcha: {
     config: ['auth', 'captcha'],
   },
+  registration: {
+    status: ['auth', 'registration'],
+  },
   dashboard: {
     summary: ['dashboard', 'summary'],
   },
