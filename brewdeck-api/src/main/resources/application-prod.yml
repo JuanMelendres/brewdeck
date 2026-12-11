@@ -1,11 +1,24 @@
+# Hosted production environment (ADR-026). Same hosted settings as staging: required secrets with
+# no defaults, Cloud Run's PORT, and a small pool that lets Neon scale to zero. Feature flags resolve
+# to their 'prod' rows.
 spring:
   datasource:
     url: ${DB_URL}
     username: ${DB_USER}
     password: ${DB_PASSWORD}
+    # One small instance against serverless Postgres (Neon). minimum-idle 0 closes idle connections
+    # so the database can suspend between visits.
+    hikari:
+      maximum-pool-size: ${DB_POOL_MAX_SIZE:5}
+      minimum-idle: 0
+      idle-timeout: 60000
 
   jpa:
     show-sql: false
+
+# Container platforms such as Cloud Run inject PORT; SERVER_PORT still works everywhere else.
+server:
+  port: ${PORT:${SERVER_PORT:8080}}
 
 brewdeck:
   auth:

@@ -26,6 +26,16 @@ public class AuthController {
   private final AuthService authService;
   private final RefreshTokenCookies refreshTokenCookies;
 
+  @GetMapping("/registration")
+  @Operation(
+      summary = "Whether sign-up is open",
+      description =
+          "Public, for the sign-in and sign-up pages before a session exists. While closed,"
+              + " POST /api/auth/register answers 404.")
+  public RegistrationStatusResponse registration() {
+    return new RegistrationStatusResponse(authService.isRegistrationOpen());
+  }
+
   @PostMapping("/register")
   @ResponseStatus(HttpStatus.ACCEPTED)
   @Operation(
