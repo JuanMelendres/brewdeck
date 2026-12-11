@@ -22,12 +22,53 @@ async function fillForm(password: string, confirmPassword: string) {
 let captchaConfig = { isLoading: false, enabled: false, siteKey: null as string | null };
 vi.mock('@/hooks/useCaptchaConfig', () => ({ useCaptchaConfig: () => captchaConfig }));
 
+let registrationStatus = { isLoading: false, open: true };
+vi.mock('@/hooks/useRegistrationStatus', () => ({ useRegistrationStatus: () => registrationStatus }));
+
 describe('RegisterForm', () => {
   afterEach(() => {
     vi.clearAllMocks();
     legalStatus = { isLoading: false, published: false, termsVersion: null };
     captchaConfig = { isLoading: false, enabled: false, siteKey: null };
+    registrationStatus = { isLoading: false, open: true };
     delete window.turnstile;
+  });
+
+  it('says sign-up is not open, instead of the form, while registration is closed', () => {
+    // Arrange
+    registrationStatus = { isLoading: false, open: false };
+
+    // Act
+    renderWithTheme(<RegisterForm />);
+
+    // Assert
+    expect(screen.getByRole('heading', { name: /sign-up is not open yet/i })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /create account/i })).not.toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /go to log in/i })).toHaveAttribute('href', '/login');
+  });
+
+  it('shows a spinner until it knows whether sign-up is open', () => {
+    // Arrange
+    registrationStatus = { isLoading: true, open: false };
+
+    // Act
+    renderWithTheme(<RegisterForm />);
+
+    // Assert
+    expect(screen.getByRole('status')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /create account/i })).not.toBeInTheDocument();
+  });
+
+  it('switches to the closed message when the API answers 404', async () => {
+    // Arrange
+    registerMock.mockRejectedValue(new ApiError(404, 'Not Found'));
+    renderWithTheme(<RegisterForm />);
+
+    // Act
+    await fillForm('brew-test-pass-001', 'brew-test-pass-001');
+
+    // Assert
+    expect(await screen.findByRole('heading', { name: /sign-up is not open yet/i })).toBeInTheDocument();
   });
 
   it('sends the Turnstile token once the challenge passes', async () => {
