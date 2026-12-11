@@ -170,6 +170,29 @@
      "response": []
     },
     {
+     "name": "GET - Registration status",
+     "request": {
+      "auth": {
+       "type": "noauth"
+      },
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "{{baseURL}}/api/auth/registration",
+       "host": [
+        "{{baseURL}}"
+       ],
+       "path": [
+        "api",
+        "auth",
+        "registration"
+       ]
+      },
+      "description": "Public. Whether sign-up is open in this environment (`auth-registration` flag, ADR-026). While closed, register answers 404."
+     },
+     "response": []
+    },
+    {
      "name": "GET - Current user (me)",
      "request": {
       "method": "GET",

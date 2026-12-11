@@ -66,6 +66,11 @@ public class AuthService {
     this.dummyPasswordHash = passwordEncoder.encode(SecureTokens.newToken());
   }
 
+  /** Whether sign-up is open in this environment (flag {@code auth-registration}, ADR-026). */
+  public boolean isRegistrationOpen() {
+    return featureFlagService.isEnabled(FeatureKeys.REGISTRATION);
+  }
+
   /**
    * Signs up without revealing whether the email is already registered (AUTH-05.7): the caller
    * always gets the same answer and no session. A new address gets an account and a verification
@@ -74,7 +79,9 @@ public class AuthService {
    */
   @Transactional
   public void register(RegisterRequest request) {
-    // First, so a bot without a valid token cannot spend this email's rate-limit budget (ADR-025).
+    // Closed launch (ADR-026): 404 before any other work while sign-up is not open.
+    featureFlagService.requireEnabled(FeatureKeys.REGISTRATION);
+    // Next, so a bot without a valid token cannot spend this email's rate-limit budget (ADR-025).
     captchaService.requireHuman(request.captchaToken());
     rateLimiter.requireAllowed(RateLimitRule.REGISTER_EMAIL, request.email());
     // Checked before the lookup, so new and existing emails get the same answer (LEGAL-01).

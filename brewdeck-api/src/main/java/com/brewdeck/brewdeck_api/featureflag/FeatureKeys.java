@@ -34,5 +34,11 @@ public final class FeatureKeys {
    */
   public static final String TURNSTILE = "auth-turnstile";
 
+  /**
+   * Whether anyone can sign up (ADR-026 closed launch). RELEASE flag: on in local, dev, test and
+   * staging; off in prod until the go-live checklist is done. While off, register answers 404.
+   */
+  public static final String REGISTRATION = "auth-registration";
+
   private FeatureKeys() {}
 }
