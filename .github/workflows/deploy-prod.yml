@@ -1,0 +1,160 @@
+name: Deploy to production
+
+# Production (ADR-026) deploys only from a release tag vX.Y.Z on master, after the owner approves the
+# "production" environment. It uses its own Google Cloud project, Workload Identity pool
+# (github-prod: this repository, refs/tags/v*, environment production) and deployer account, so no
+# branch, Dependabot merge or other workflow can deploy production.
+# The API goes first and the web second, in one job, so the web never ships ahead of its API
+# (backlog OPS-09) and there is one approval per release.
+# Setup: docs/development/production-deployment.md.
+on:
+  release:
+    types: [published]
+  # Redeploy an existing tag (for example to roll back): run it with "Use workflow from" = the tag.
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Never run two deploys at once, and never cancel one halfway through.
+concurrency:
+  group: deploy-prod
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Build and deploy API and web (production)
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    environment:
+      name: production
+      url: https://brewdeck.com.mx
+    permissions:
+      contents: read
+      id-token: write # OIDC token for Workload Identity Federation; no JSON key exists.
+
+    env:
+      API_SERVICE: brewdeck-api-prod
+      WEB_SERVICE: brewdeck-web-prod
+      PUBLIC_URL: https://brewdeck.com.mx
+      REGION: ${{ vars.GCP_REGION }}
+      API_IMAGE: ${{ vars.GCP_REGION }}-docker.pkg.dev/${{ vars.GCP_PROJECT_ID }}/brewdeck/brewdeck-api:${{ github.ref_name }}
+      WEB_IMAGE: ${{ vars.GCP_REGION }}-docker.pkg.dev/${{ vars.GCP_PROJECT_ID }}/brewdeck/brewdeck-web:${{ github.ref_name }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0 # the master history, for the check below
+
+      # Only what staging already runs may reach production.
+      - name: Check the tag is on master and is SemVer
+        run: |
+          if ! [[ "$GITHUB_REF_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::Tag $GITHUB_REF_NAME is not vX.Y.Z."
+            exit 1
+          fi
+          git fetch --quiet origin master
+          if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/master; then
+            echo "::error::Tag $GITHUB_REF_NAME ($GITHUB_SHA) is not on master."
+            exit 1
+          fi
+
+      - name: Authenticate to Google Cloud
+        uses: google-github-actions/auth@v3
+        with:
+          project_id: ${{ vars.GCP_PROJECT_ID }}
+          workload_identity_provider: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ vars.GCP_DEPLOY_SERVICE_ACCOUNT }}
+
+      - name: Set up gcloud
+        uses: google-github-actions/setup-gcloud@v3
+
+      # ---------- API ----------
+
+      - name: Build and push API image
+        run: |
+          gcloud auth configure-docker "$REGION-docker.pkg.dev" --quiet
+          docker build -t "$API_IMAGE" brewdeck-api
+          docker push "$API_IMAGE"
+
+      # Same pattern as staging: the new revision gets no traffic until it is healthy. Flyway runs
+      # when it starts, so migrations must stay compatible with the revision that keeps serving.
+      - name: Deploy API candidate (no traffic)
+        id: api_candidate
+        run: |
+          gcloud run deploy "$API_SERVICE" --image="$API_IMAGE" --region="$REGION" \
+            --no-traffic --tag=candidate --quiet
+          url=$(gcloud run services describe "$API_SERVICE" --region="$REGION" --format=json \
+            | jq -r '.status.traffic[] | select(.tag == "candidate") | .url')
+          echo "url=$url" >> "$GITHUB_OUTPUT"
+
+      - name: Health check API candidate
+        env:
+          CANDIDATE_URL: ${{ steps.api_candidate.outputs.url }}
+        run: |
+          for attempt in $(seq 1 36); do
+            body=$(curl -s --max-time 10 "$CANDIDATE_URL/health" || true)
+            echo "attempt $attempt: $body"
+            if echo "$body" | grep -q '"status":"UP"'; then exit 0; fi
+            sleep 5
+          done
+          echo "::error::API candidate never reported UP; traffic stays on the current revision."
+          exit 1
+
+      - name: Send API traffic to the new revision
+        run: gcloud run services update-traffic "$API_SERVICE" --region="$REGION" --to-latest --quiet
+
+      # ---------- Web ----------
+
+      # rewrites() is evaluated at build time, so the API origin is baked into the image (ADR-024).
+      - name: Build and push web image
+        run: |
+          api_url=$(gcloud run services describe "$API_SERVICE" --region="$REGION" --format='value(status.url)')
+          test -n "$api_url"
+          docker build --build-arg API_PROXY_TARGET="$api_url" -t "$WEB_IMAGE" brewdeck-web
+          docker push "$WEB_IMAGE"
+
+      - name: Deploy web candidate (no traffic)
+        id: web_candidate
+        run: |
+          gcloud run deploy "$WEB_SERVICE" --image="$WEB_IMAGE" --region="$REGION" \
+            --no-traffic --tag=candidate --quiet
+          url=$(gcloud run services describe "$WEB_SERVICE" --region="$REGION" --format=json \
+            | jq -r '.status.traffic[] | select(.tag == "candidate") | .url')
+          echo "url=$url" >> "$GITHUB_OUTPUT"
+
+      - name: Check web candidate
+        env:
+          CANDIDATE_URL: ${{ steps.web_candidate.outputs.url }}
+        run: |
+          # A server-rendered page, a legal text bundled at build time, and the /api proxy (refresh
+          # without a cookie must reach the API and come back 401).
+          for attempt in $(seq 1 24); do
+            login=$(curl -s -o /dev/null -w '%{http_code}' --max-time 15 "$CANDIDATE_URL/login" || true)
+            privacy=$(curl -s -o /dev/null -w '%{http_code}' --max-time 15 "$CANDIDATE_URL/privacy" || true)
+            proxy=$(curl -s -o /dev/null -w '%{http_code}' --max-time 30 -X POST \
+              -H 'X-Requested-With: XMLHttpRequest' "$CANDIDATE_URL/api/auth/refresh" || true)
+            echo "attempt $attempt: /login=$login /privacy=$privacy /api/auth/refresh=$proxy"
+            if [ "$login" = 200 ] && [ "$privacy" = 200 ] && [ "$proxy" = 401 ]; then exit 0; fi
+            sleep 5
+          done
+          echo "::error::Web candidate failed its checks; traffic stays on the current revision."
+          exit 1
+
+      - name: Send web traffic to the new revision
+        run: gcloud run services update-traffic "$WEB_SERVICE" --region="$REGION" --to-latest --quiet
+
+      - name: Summary
+        run: |
+          api_rev=$(gcloud run services describe "$API_SERVICE" --region="$REGION" \
+            --format='value(status.latestReadyRevisionName)')
+          web_rev=$(gcloud run services describe "$WEB_SERVICE" --region="$REGION" \
+            --format='value(status.latestReadyRevisionName)')
+          {
+            echo "### Production deployed: $GITHUB_REF_NAME"
+            echo "- Commit: \`${GITHUB_SHA::7}\`"
+            echo "- API revision: \`$api_rev\`"
+            echo "- Web revision: \`$web_rev\`"
+            echo "- URL: $PUBLIC_URL"
+          } >> "$GITHUB_STEP_SUMMARY"
