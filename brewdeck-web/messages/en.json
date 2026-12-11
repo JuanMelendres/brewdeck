@@ -96,6 +96,8 @@
       "checkEmailTitle": "Check your email",
       "checkEmail": "We sent a message to {email}. Open it to verify your address, then log in.",
       "goToLogin": "Go to log in",
+      "closedTitle": "Sign-up is not open yet",
+      "closed": "BrewDeck is not taking new accounts yet. If you already have one, log in.",
       "acceptTerms": "I accept the <terms>terms</terms> and have read the <privacy>privacy notice</privacy>.",
       "notice": "Juan Melendres processes your email, display name, preferences and the coffee data you record to give you an account and run BrewDeck. We do not use your data for advertising. You must be 18 or older. See the <privacy>privacy notice</privacy>, including how to exercise your ARCO rights."
     },

@@ -20,6 +20,8 @@ import { ApiError } from '@/lib/api/client';
 import { captchaError, rateLimitMessage } from '@/lib/api/errors';
 import { TurnstileWidget } from '@/components/auth/TurnstileWidget';
 import { useCaptcha } from '@/hooks/useCaptcha';
+import { useRegistrationStatus } from '@/hooks/useRegistrationStatus';
+import { Spinner } from '@/components/ui/Spinner';
 import { useFieldError } from '@/i18n/useFieldError';
 import { PasswordField } from '@/components/ui/PasswordField';
 import { useLegalStatus } from '@/hooks/useLegalStatus';
@@ -30,6 +32,9 @@ export function RegisterForm() {
   const t = useTranslations('auth.register');
   const tCaptcha = useTranslations('auth.captcha');
   const captcha = useCaptcha();
+  const registration = useRegistrationStatus();
+  // Set when the API answers 404: sign-up closed after this page loaded.
+  const [closedByServer, setClosedByServer] = useState(false);
   const tc = useTranslations('common');
   const fieldError = useFieldError();
   const legal = useLegalStatus();
@@ -66,6 +71,10 @@ export function RegisterForm() {
         setFormError(tCaptcha(captchaProblem));
         return;
       }
+      if (error instanceof ApiError && error.status === 404) {
+        setClosedByServer(true);
+        return;
+      }
       // The API also checks the password against its common-password list; show that on the field.
       if (error instanceof ApiError && error.validationErrors) {
         for (const [field, message] of Object.entries(error.validationErrors)) {
@@ -77,6 +86,26 @@ export function RegisterForm() {
       setFormError(rateLimitMessage(error) ?? t('failed'));
     }
   });
+
+  if (registration.isLoading) {
+    return <Spinner />;
+  }
+
+  if (!registration.open || closedByServer) {
+    return (
+      <Box>
+        <Typography variant="h4" component="h1">
+          {t('closedTitle')}
+        </Typography>
+        <Stack spacing={2.25} sx={{ mt: 2 }}>
+          <Alert severity="info">{t('closed')}</Alert>
+          <Button component={NextLink} href="/login" variant="contained" size="large">
+            {t('goToLogin')}
+          </Button>
+        </Stack>
+      </Box>
+    );
+  }
 
   if (sentTo) {
     // Same screen whether the email was new or already registered: the email itself says which.

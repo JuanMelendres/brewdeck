@@ -16,6 +16,7 @@ import { useForm } from 'react-hook-form';
 import { captchaError, rateLimitMessage } from '@/lib/api/errors';
 import { TurnstileWidget } from '@/components/auth/TurnstileWidget';
 import { useCaptcha } from '@/hooks/useCaptcha';
+import { useRegistrationStatus } from '@/hooks/useRegistrationStatus';
 import { useAuth } from '@/lib/auth/AuthProvider';
 import { useFieldError } from '@/i18n/useFieldError';
 import { PasswordField } from '@/components/ui/PasswordField';
@@ -25,6 +26,7 @@ export function LoginForm() {
   const t = useTranslations('auth.login');
   const tCaptcha = useTranslations('auth.captcha');
   const captcha = useCaptcha();
+  const registration = useRegistrationStatus();
   const tc = useTranslations('common');
   const fieldError = useFieldError();
   const { login } = useAuth();
@@ -94,15 +96,17 @@ export function LoginForm() {
         >
           {t('submit')}
         </Button>
-        <Typography variant="body2" color="text.secondary" sx={{ textAlign: 'center' }}>
-          {t.rich('noAccount', {
-            link: (chunks) => (
-              <Link component={NextLink} href="/register" underline="hover" sx={{ fontWeight: 600 }}>
-                {chunks}
-              </Link>
-            ),
-          })}
-        </Typography>
+        {registration.open ? (
+          <Typography variant="body2" color="text.secondary" sx={{ textAlign: 'center' }}>
+            {t.rich('noAccount', {
+              link: (chunks) => (
+                <Link component={NextLink} href="/register" underline="hover" sx={{ fontWeight: 600 }}>
+                  {chunks}
+                </Link>
+              ),
+            })}
+          </Typography>
+        ) : null}
       </Stack>
     </Box>
   );

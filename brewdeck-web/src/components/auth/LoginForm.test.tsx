@@ -15,11 +15,35 @@ vi.mock('@/lib/auth/AuthProvider', () => ({ useAuth: () => ({ login: loginMock }
 let captchaConfig = { isLoading: false, enabled: false, siteKey: null as string | null };
 vi.mock('@/hooks/useCaptchaConfig', () => ({ useCaptchaConfig: () => captchaConfig }));
 
+let registrationStatus = { isLoading: false, open: true };
+vi.mock('@/hooks/useRegistrationStatus', () => ({ useRegistrationStatus: () => registrationStatus }));
+
 describe('LoginForm', () => {
   afterEach(() => {
     vi.clearAllMocks();
     captchaConfig = { isLoading: false, enabled: false, siteKey: null };
+    registrationStatus = { isLoading: false, open: true };
     delete window.turnstile;
+  });
+
+  it('links to sign-up while registration is open', () => {
+    // Act
+    renderWithTheme(<LoginForm />);
+
+    // Assert
+    expect(screen.getByRole('link', { name: /^register$/i })).toHaveAttribute('href', '/register');
+  });
+
+  it('hides the sign-up link while registration is closed', () => {
+    // Arrange
+    registrationStatus = { isLoading: false, open: false };
+
+    // Act
+    renderWithTheme(<LoginForm />);
+
+    // Assert
+    expect(screen.queryByRole('link', { name: /^register$/i })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /log in/i })).toBeInTheDocument();
   });
 
   it('waits for the Turnstile challenge, then sends its token', async () => {
