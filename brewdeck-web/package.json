@@ -26,7 +26,7 @@
     "@emotion/styled": "^11.14.1",
     "@hookform/resolvers": "^7.0.10",
     "@mui/icons-material": "^9.5.0",
-    "@mui/material": "^9.5.0",
+    "@mui/material": "^9.6.0",
     "@mui/material-nextjs": "^9.5.0",
     "@tanstack/react-query": "^5.108.4",
     "jspdf": "^4.2.1",
