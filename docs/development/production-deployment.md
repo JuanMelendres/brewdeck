@@ -111,11 +111,9 @@ gcloud run deploy brewdeck-web-prod --project "$GCP_PROJECT" --region "$REGION" 
   --allow-unauthenticated --quiet
 ```
 
-**CPU throttling (stopgap, 2026-12-15):** `brewdeck-api-prod`, `-staging` and `-dev` run with
-`--no-cpu-throttling`. Before PR #434 the API sent email on a background thread after the response,
-and Cloud Run's throttled CPU broke the SMTP TLS handshake (`Could not convert socket to TLS`).
-Once #434 is deployed everywhere, go back to request-based billing with
-`gcloud run services update <service> --cpu-throttling`. Deploys keep whichever setting is active.
+**CPU throttling:** keep the default (request-based billing, `--cpu-throttling`). The API must not
+do work after the response: with a throttled CPU it stalls (the SMTP handshake did, before #434).
+`--no-cpu-throttling` was a stopgap on 2026-12-15, reverted once v1.0.1 shipped.
 
 ## 5. Release
 

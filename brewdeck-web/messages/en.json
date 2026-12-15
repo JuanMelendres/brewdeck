@@ -576,5 +576,28 @@
     "linksLabel": "Legal",
     "back": "Back to BrewDeck",
     "notAvailable": "This page is not available yet."
+  },
+  "pwa": {
+    "manifest": {
+      "description": "Your coffee brewing companion: coffees, recipes and brew sessions.",
+      "shortcuts": {
+        "brewSessions": "Brew sessions",
+        "recipes": "Recipes",
+        "coffees": "Coffees"
+      }
+    },
+    "offline": {
+      "title": "You are offline",
+      "body": "BrewDeck needs a connection to load your coffees, recipes and sessions. Check your network and try again.",
+      "retry": "Try again"
+    },
+    "install": {
+      "button": "Install app",
+      "iosTitle": "Add BrewDeck to your Home Screen",
+      "iosStep1": "In Safari, tap the Share button.",
+      "iosStep2": "Choose \"Add to Home Screen\".",
+      "iosStep3": "Tap \"Add\". BrewDeck opens like an app from its icon.",
+      "close": "Close"
+    }
   }
 }
