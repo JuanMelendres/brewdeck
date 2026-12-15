@@ -576,5 +576,28 @@
     "linksLabel": "Legal",
     "back": "Volver a BrewDeck",
     "notAvailable": "Esta página aún no está disponible."
+  },
+  "pwa": {
+    "manifest": {
+      "description": "Tu compañero para preparar café: cafés, recetas y sesiones de preparación.",
+      "shortcuts": {
+        "brewSessions": "Sesiones de preparación",
+        "recipes": "Recetas",
+        "coffees": "Cafés"
+      }
+    },
+    "offline": {
+      "title": "Sin conexión",
+      "body": "BrewDeck necesita conexión para cargar tus cafés, recetas y sesiones. Revisa tu red e inténtalo de nuevo.",
+      "retry": "Reintentar"
+    },
+    "install": {
+      "button": "Instalar app",
+      "iosTitle": "Agrega BrewDeck a tu pantalla de inicio",
+      "iosStep1": "En Safari, toca el botón Compartir.",
+      "iosStep2": "Elige \"Agregar a inicio\".",
+      "iosStep3": "Toca \"Agregar\". BrewDeck se abre como app desde su ícono.",
+      "close": "Cerrar"
+    }
   }
 }

@@ -136,6 +136,16 @@ address.
 - [ ] **New account guidance.** With no coffees, "Add recipe" is disabled. The empty state opens the
   coffee form, and saving it opens the recipe form with that coffee selected.
 
+### Installable app (ADR-027)
+- [ ] **Android / Chrome.** On staging, the menu shows "Install app". Installing opens BrewDeck
+  full screen from its icon, and a long press on the icon lists Brew sessions, Recipes and Coffees.
+- [ ] **iPhone / Safari.** "Install app" shows the Share → Add to Home Screen steps; following them
+  adds the icon.
+- [ ] **Offline.** In the installed app, turn on airplane mode and open another page: the "You are
+  offline" page shows, and "Try again" reloads once the network is back.
+- [ ] **Nothing personal cached.** DevTools → Application → Cache Storage holds only
+  `brewdeck-static-*` with `/offline`, `/_next/static/*` and `/icons/*` entries.
+
 ## Local only
 
 - [ ] **Ollama after the Jackson 3 port (OPS-01).** With `ollama serve` running locally and

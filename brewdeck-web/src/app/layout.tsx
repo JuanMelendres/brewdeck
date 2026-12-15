@@ -4,6 +4,7 @@ import { NextIntlClientProvider } from 'next-intl';
 import { getLocale, getTranslations } from 'next-intl/server';
 import { DM_Sans, Fraunces } from 'next/font/google';
 import type { ReactNode } from 'react';
+import { ServiceWorkerRegistration } from '@/components/pwa/ServiceWorkerRegistration';
 import { isIndexingAllowed } from '@/lib/seo/indexing';
 import { THEME_MODE_STORAGE_KEY } from '@/lib/theme/theme';
 import { Providers } from './providers';
@@ -34,6 +35,7 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
         />
         <NextIntlClientProvider>
           <Providers>{children}</Providers>
+          <ServiceWorkerRegistration />
         </NextIntlClientProvider>
       </body>
     </html>
