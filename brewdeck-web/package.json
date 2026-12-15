@@ -24,17 +24,17 @@
   "dependencies": {
     "@emotion/react": "^11.14.0",
     "@emotion/styled": "^11.14.1",
-    "@hookform/resolvers": "^7.0.10",
+    "@hookform/resolvers": "^7.0.13",
     "@mui/icons-material": "^9.5.0",
-    "@mui/material": "^9.5.0",
-    "@mui/material-nextjs": "^9.5.0",
+    "@mui/material": "^9.6.0",
+    "@mui/material-nextjs": "^9.6.0",
     "@tanstack/react-query": "^5.108.4",
     "jspdf": "^4.2.1",
-    "next": "16.5.0",
-    "next-intl": "^4.16.3",
+    "next": "16.5.1",
+    "next-intl": "^4.17.2",
     "react": "19.3.1",
     "react-dom": "19.3.1",
-    "react-hook-form": "^7.92.0",
+    "react-hook-form": "^7.93.0",
     "react-markdown": "10.1.0",
     "recharts": "^3.11.3",
     "remark-gfm": "4.0.1",
@@ -42,7 +42,7 @@
   },
   "devDependencies": {
     "@opennextjs/cloudflare": "1.20.20",
-    "@playwright/test": "1.65.2",
+    "@playwright/test": "1.66.0",
     "@testing-library/dom": "^10.4.2",
     "@testing-library/jest-dom": "^8.0.0",
     "@testing-library/react": "^16.3.3",
@@ -57,6 +57,6 @@
     "typescript": "^5",
     "vite-tsconfig-paths": "^6.1.1",
     "vitest": "^5.1.2",
-    "wrangler": "4.171.1"
+    "wrangler": "4.173.1"
   }
 }

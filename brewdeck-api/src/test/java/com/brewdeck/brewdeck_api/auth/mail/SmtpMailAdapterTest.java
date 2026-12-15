@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -22,6 +23,7 @@ import jakarta.mail.internet.MimeMultipart;
 import java.time.Instant;
 import java.util.Locale;
 import java.util.Properties;
+import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -29,7 +31,6 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.NullAndEmptySource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
-import org.springframework.core.task.SyncTaskExecutor;
 import org.springframework.mail.MailSendException;
 import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.transaction.support.TransactionSynchronization;
@@ -47,7 +48,6 @@ class SmtpMailAdapterTest {
           mailSender,
           new MailProperties(
               true, "https://brewdeck.example", "BrewDeck <no-reply@brewdeck.example>"),
-          new SyncTaskExecutor(),
           TestMessages.messageSource(),
           featureFlagService,
           metrics);
@@ -69,7 +69,6 @@ class SmtpMailAdapterTest {
     return new SmtpMailAdapter(
         mailSender,
         new MailProperties(true, "https://brewdeck.example", from),
-        new SyncTaskExecutor(),
         TestMessages.messageSource(),
         featureFlagService,
         metrics);
@@ -173,6 +172,27 @@ class SmtpMailAdapterTest {
     TransactionSynchronizationManager.getSynchronizations()
         .forEach(TransactionSynchronization::afterCommit);
     verify(mailSender).send(any(MimeMessage.class));
+  }
+
+  @Test
+  void sendsOnTheCallingThread_beforeTheResponseIsWritten() {
+    // Cloud Run throttles the CPU once the response is sent, so a background send can stall.
+    Thread caller = Thread.currentThread();
+    AtomicReference<Thread> sender = new AtomicReference<>();
+    doAnswer(
+            invocation -> {
+              sender.set(Thread.currentThread());
+              return null;
+            })
+        .when(mailSender)
+        .send(any(MimeMessage.class));
+    TransactionSynchronizationManager.initSynchronization();
+
+    adapter.sendVerificationLink("brewer@example.com", "tok", Locale.ENGLISH);
+    TransactionSynchronizationManager.getSynchronizations()
+        .forEach(TransactionSynchronization::afterCommit);
+
+    assertThat(sender.get()).isSameAs(caller);
   }
 
   @Test

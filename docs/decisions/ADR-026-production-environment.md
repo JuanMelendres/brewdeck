@@ -1,7 +1,8 @@
 # ADR-026: Production environment at brewdeck.com.mx
 
 ## Status
-Accepted (2026-12-10). Implementation pending (steps under Rollout). Builds on
+Accepted (2026-12-10). Implemented 2026-12-15: release `v1.0.0` is live at `brewdeck.com.mx`, closed
+(registration off). Amended 2026-12-15: mail is on in prod through Gmail until PROD-03 (see below). Builds on
 [ADR-017](ADR-017-staging-hosting.md) (API on Cloud Run, Neon) and
 [ADR-024](ADR-024-web-on-cloud-run-and-domain.md) (web on Cloud Run, the domain). Backlog PROD-02.
 
@@ -57,14 +58,18 @@ The owner chose these on 2026-12-10:
   - New flag `auth-registration` (RELEASE): on in local, dev, test and staging; **off in prod**.
     While off, `POST /api/auth/register` answers 404 and the web hides sign-up.
   - The owner's own account is created by turning the flag on briefly, or by SQL.
-  - **Email off** in prod (`BREWDECK_MAIL_ENABLED=false`) until PROD-03.
+  - **Email through Gmail** while closed (amended 2026-12-15). The plan was mail off until PROD-03,
+    but the `StartupSafetyCheck` refuses `brewdeck.mail.enabled=false` under the `prod` profile
+    (otherwise reset and verification links would be logged), and the first deploy failed on it.
+    Prod uses the same Gmail app password as staging (secret `brewdeck-mail-password`, copied into
+    the prod project). PROD-03 replaces it with a domain sender before opening.
   - Turnstile on in prod from the start (the widget gets the `brewdeck.com.mx` hostname).
 - **Scaling:** `min-instances=0`, `max-instances=1` for both services, like staging. Cold starts are
   accepted while closed; revisit before go-live.
 - **Metrics export (OBS-01):** off in prod until the owner sets up Grafana Cloud.
 
 ### Go-live checklist (opening registration)
-1. PROD-03: domain sender with SPF/DKIM; mail on in prod; `auth-require-email-verification` decided.
+1. PROD-03: domain sender with SPF/DKIM replaces Gmail; `auth-require-email-verification` decided.
 2. LEGAL-01: texts approved by a lawyer; `legal-terms` on in prod.
 3. PROD-04: backup and restore drill.
 4. OPS-05: the Google Cloud billing account is a full account (the free trial ends around

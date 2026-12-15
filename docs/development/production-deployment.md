@@ -46,8 +46,9 @@ Workload Identity pools). Wait and retry.
 The `production` environment was created with the GitHub API (required reviewer: the owner;
 custom deployment policy: tag `v*`), and its four variables with `gh variable set --env production`.
 
-**Budget alert:** in the console, Billing → Budgets & alerts, a budget scoped to this project (same
-amounts as staging §3.3).
+**Budget alert:** budget `brewdeck-prod` scoped to this project (20 MXN; alerts at 50/90/100 % actual
+and 100 % forecasted), created with `gcloud billing budgets create`. The console works too:
+Billing → Budgets & alerts, same amounts as staging §3.3.
 
 ## 3. Database
 
@@ -65,6 +66,10 @@ amounts as staging §3.3).
 
 Use the **direct** host (without `-pooler`) and `sslmode=require` in `DB_URL`, as in staging.
 
+4. Mail (Gmail until PROD-03): copy the staging secret `brewdeck-mail-password` into this project
+   without printing it (`gcloud secrets versions access latest … | gcloud secrets create
+   brewdeck-mail-password --data-file=-`), then grant the API runtime account the same accessor role.
+
 ## 4. Services
 
 The workflow only ships images; the services' settings are set once here. Create both with
@@ -78,7 +83,13 @@ DB_URL: "jdbc:postgresql://<NEON_PROD_DIRECT_HOST>/brewdeck?sslmode=require"
 DB_USER: "brewdeck_owner"
 CORS_ALLOWED_ORIGINS: "https://brewdeck.com.mx"
 BREWDECK_MAIL_FRONTEND_BASE_URL: "https://brewdeck.com.mx"
-BREWDECK_MAIL_ENABLED: "false"   # until PROD-03
+BREWDECK_MAIL_ENABLED: "true"    # Gmail until PROD-03 (StartupSafetyCheck refuses false in prod)
+BREWDECK_MAIL_FROM: "BrewDeck <SENDER_GMAIL_ADDRESS>"
+SPRING_MAIL_HOST: "smtp.gmail.com"
+SPRING_MAIL_PORT: "587"
+SPRING_MAIL_USERNAME: "<SENDER_GMAIL_ADDRESS>"
+SPRING_MAIL_SMTP_AUTH: "true"
+SPRING_MAIL_SMTP_STARTTLS: "true"
 TURNSTILE_SITE_KEY: "<SITE_KEY>"
 TURNSTILE_ALLOWED_HOSTNAMES: "brewdeck.com.mx"
 ```
@@ -89,7 +100,7 @@ gcloud run deploy brewdeck-api-prod --project "$GCP_PROJECT" --region "$REGION" 
   --image=us-docker.pkg.dev/cloudrun/container/hello \
   --service-account="brewdeck-api-prod-runtime@$GCP_PROJECT.iam.gserviceaccount.com" \
   --env-vars-file="$HOME/brewdeck-prod/api.env.yaml" \
-  --set-secrets=DB_PASSWORD=brewdeck-prod-db-password:latest,BREWDECK_JWT_SECRET=brewdeck-prod-jwt-secret:latest,TURNSTILE_SECRET_KEY=brewdeck-turnstile-secret:latest \
+  --set-secrets=DB_PASSWORD=brewdeck-prod-db-password:latest,BREWDECK_JWT_SECRET=brewdeck-prod-jwt-secret:latest,TURNSTILE_SECRET_KEY=brewdeck-turnstile-secret:latest,SPRING_MAIL_PASSWORD=brewdeck-mail-password:latest \
   --cpu=1 --memory=1Gi --cpu-boost --min-instances=0 --max-instances=1 \
   --allow-unauthenticated --quiet
 
@@ -99,6 +110,12 @@ gcloud run deploy brewdeck-web-prod --project "$GCP_PROJECT" --region "$REGION" 
   --cpu=1 --memory=512Mi --cpu-boost --min-instances=0 --max-instances=1 \
   --allow-unauthenticated --quiet
 ```
+
+**CPU throttling (stopgap, 2026-12-15):** `brewdeck-api-prod`, `-staging` and `-dev` run with
+`--no-cpu-throttling`. Before PR #434 the API sent email on a background thread after the response,
+and Cloud Run's throttled CPU broke the SMTP TLS handshake (`Could not convert socket to TLS`).
+Once #434 is deployed everywhere, go back to request-based billing with
+`gcloud run services update <service> --cpu-throttling`. Deploys keep whichever setting is active.
 
 ## 5. Release
 
@@ -123,6 +140,8 @@ Apex `brewdeck.com.mx` and `www` (ADR-026):
    `https://brewdeck.com.mx/${1}`, 301, keep query string". Google never sees `www`.
 4. Wait for the certificate (staging needed about 51 minutes), then check
    `https://brewdeck.com.mx/login`.
+
+Done 2026-12-15: certificate active, `www` answers 301 to the apex.
 
 ## 7. Feature flags in production
 

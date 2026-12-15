@@ -62,7 +62,7 @@ Any SMTP provider works; nothing is provider-specific in code. Examples:
 | Gmail | `smtp.gmail.com` | `587` | `true` / `true` | your address / a Google **app password** (needs 2FA) |
 | Resend | `smtp.resend.com` | `587` | `true` / `true` | `resend` / your API key (needs a verified domain for `BREWDECK_MAIL_FROM`) |
 
-Emails are sent after the database transaction commits, on a background thread. A slow or failing SMTP server never fails or delays the request; failures are logged as `Failed to send ... email`.
+Emails are sent after the database transaction commits, on the request thread, before the response goes out. They are not sent on a background thread because Cloud Run throttles the CPU after the response, which broke the SMTP TLS handshake. A failing SMTP server never fails the request: failures are logged as `Failed to send ... email`. A slow one delays it by at most the `mail.smtp.*timeout` settings (5 s each).
 
 ### Hosted `staging` profile
 

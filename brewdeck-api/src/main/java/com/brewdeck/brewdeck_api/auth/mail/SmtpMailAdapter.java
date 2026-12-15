@@ -20,10 +20,8 @@ import java.time.format.DateTimeFormatter;
 import java.time.format.FormatStyle;
 import java.util.Locale;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.MessageSource;
-import org.springframework.core.task.TaskExecutor;
 import org.springframework.mail.MailException;
 import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.mail.javamail.MimeMessageHelper;
@@ -38,9 +36,11 @@ import org.springframework.web.util.HtmlUtils;
  * settings come from {@code spring.mail.*} / {@code SPRING_MAIL_*}, so any SMTP provider works.
  *
  * <p>Sending is deferred until the surrounding transaction <b>commits</b> (so a rolled-back request
- * never emails a token that was not saved) and runs on the application task executor (so a slow
- * SMTP server never holds the request or its DB connection). Failures are logged, not thrown: the
- * caller's response no longer depends on mail delivery.
+ * never emails a token that was not saved), then runs on the request thread before the response is
+ * written. Not on a background thread: Cloud Run throttles the CPU once a response is sent, which
+ * starved the SMTP TLS handshake until Gmail dropped it. The {@code mail.smtp.*timeout} settings
+ * bound how long a slow server can hold the request. Failures are logged, not thrown: the caller's
+ * response does not depend on mail delivery.
  *
  * <p>Neither the recipient address nor the token is logged. Text comes from {@code email.*} in
  * messages*.properties, in the user's language (ADR-015).
@@ -56,7 +56,6 @@ public class SmtpMailAdapter
 
   private final JavaMailSender mailSender;
   private final MailProperties properties;
-  private final TaskExecutor taskExecutor;
   private final MessageSource messageSource;
   private final FeatureFlagService featureFlagService;
   private final BrewdeckMetrics metrics;
@@ -64,14 +63,12 @@ public class SmtpMailAdapter
   public SmtpMailAdapter(
       JavaMailSender mailSender,
       MailProperties properties,
-      @Qualifier("applicationTaskExecutor") TaskExecutor taskExecutor,
       MessageSource messageSource,
       FeatureFlagService featureFlagService,
       BrewdeckMetrics metrics) {
     requireValidFrom(properties.from());
     this.mailSender = mailSender;
     this.properties = properties;
-    this.taskExecutor = taskExecutor;
     this.messageSource = messageSource;
     this.featureFlagService = featureFlagService;
     this.metrics = metrics;
@@ -209,11 +206,11 @@ public class SmtpMailAdapter
           new TransactionSynchronization() {
             @Override
             public void afterCommit() {
-              taskExecutor.execute(send);
+              send.run();
             }
           });
     } else {
-      taskExecutor.execute(send);
+      send.run();
     }
   }
 
