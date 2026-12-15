@@ -27,6 +27,7 @@ import { useTranslations } from 'next-intl';
 import { useState, type ReactNode } from 'react';
 import { LegalLinks } from '@/components/legal/LegalLinks';
 import { EmailVerificationBanner } from '@/components/auth/EmailVerificationBanner';
+import { InstallAppButton } from '@/components/pwa/InstallAppButton';
 import { BrandMark } from '@/components/ui/BrandMark';
 import { Wordmark } from '@/components/ui/Wordmark';
 import { useAuth } from '@/lib/auth/AuthProvider';
@@ -129,6 +130,8 @@ function NavContent({ onNavigate }: { onNavigate?: () => void }) {
       </nav>
 
       <Box sx={{ flexGrow: 1 }} />
+
+      <InstallAppButton onDone={onNavigate} />
 
       <Box
         sx={{
